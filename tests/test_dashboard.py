@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 import time
 import urllib.request
@@ -25,6 +26,8 @@ def test_dashboard_denial_and_stale_approval(tmp_path):
     pending = wait_for(app, 'AWAITING_APPROVAL')['pending']
     with pytest.raises(ValueError):
         app.start('TKT-102', 'mock')
+    with pytest.raises(ValueError, match='Finish the current task'):
+        app.reset()
     with pytest.raises(ValueError):
         app.decide('stale', True)
     app.decide(pending['id'], False)
@@ -66,6 +69,70 @@ def test_dashboard_blocks_cross_origin_and_unauthenticated_requests(tmp_path):
             with pytest.raises(urllib.error.HTTPError) as err:
                 urllib.request.urlopen(req)
             assert err.value.code == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_dashboard_reset_restores_order_ticket_and_run(tmp_path):
+    db = tmp_path / 'sandbox.db'
+    app = Dashboard(db)
+    app.start('TKT-103', 'mock')
+    first_approval = wait_for(app, 'AWAITING_APPROVAL')['pending']
+    assert first_approval['action_type'] == 'CANCEL_ORDER'
+    app.decide(first_approval['id'], True)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        second_approval = app.snapshot()['pending']
+        if second_approval and second_approval['id'] != first_approval['id']:
+            break
+        time.sleep(.01)
+    else:
+        pytest.fail('Ticket status approval did not appear.')
+    app.decide(second_approval['id'], True)
+    wait_for(app, 'SUCCESS')
+
+    def order_status():
+        env = SandboxEnvironment(db)
+        try:
+            row = env.get_connection().execute(
+                "SELECT c.orders FROM customers c JOIN tickets t ON c.customer_id = t.customer_id "
+                "WHERE t.ticket_id = 'TKT-103'"
+            ).fetchone()
+            orders = json.loads(row['orders'])
+            count = env.get_connection().execute('SELECT COUNT(*) FROM executed_actions').fetchone()[0]
+            return next(order['status'] for order in orders if order['order_id'] == 'ORD-502'), count
+        finally:
+            env.close()
+
+    assert order_status() == ('CANCELLED', 1)
+    server = make_server(0, app)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}'
+    try:
+        with urllib.request.urlopen(base, timeout=5) as response:
+            html = response.read().decode()
+        assert 'Reset sandbox</button>' in html
+        token = re.search(r"const sessionToken='([^']+)'", html).group(1)
+
+        def reset(confirmed):
+            request = urllib.request.Request(base + '/api/reset',
+                                             data=json.dumps({'confirmed': confirmed}).encode(),
+                                             headers={'Content-Type': 'application/json',
+                                                      'X-Session-Token': token})
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return json.load(response)
+
+        with pytest.raises(urllib.error.HTTPError) as err:
+            reset(False)
+        assert err.value.code == 400
+        assert order_status() == ('CANCELLED', 1)
+        baseline = reset(True)
+        assert baseline['status'] == 'READY'
+        assert baseline['events'] == baseline['approvals'] == []
+        assert baseline['trajectory'] is None
+        assert next(t['status'] for t in baseline['tickets'] if t['ticket_id'] == 'TKT-103') == 'OPEN'
+        assert order_status() == ('PROCESSING', 0)
     finally:
         server.shutdown()
         server.server_close()

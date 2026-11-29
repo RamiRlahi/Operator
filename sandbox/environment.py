@@ -96,15 +96,14 @@ class SandboxEnvironment:
     def reset(self, custom_seed_file: Optional[Path] = None):
         """Resets the entire sandbox to pristine seed data."""
         conn = self.get_connection()
-        cursor = conn.cursor()
-        cursor.execute("DELETE FROM tickets")
-        cursor.execute("DELETE FROM customers")
-        cursor.execute("DELETE FROM knowledge_base")
-        cursor.execute("DELETE FROM executed_actions")
-        cursor.execute("DELETE FROM drafts")
-        conn.commit()
-
-        self._seed_default_data()
+        with conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM tickets")
+            cursor.execute("DELETE FROM customers")
+            cursor.execute("DELETE FROM knowledge_base")
+            cursor.execute("DELETE FROM executed_actions")
+            cursor.execute("DELETE FROM drafts")
+            self._seed_default_data()
 
     def _seed_default_data(self):
         conn = self.get_connection()
@@ -230,7 +229,6 @@ class SandboxEnvironment:
             sample_tickets
         )
 
-        conn.commit()
 
     def close(self):
         if self.conn:

@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import secrets
+import sqlite3
 import threading
 import time
 import webbrowser
@@ -16,6 +17,12 @@ from agent.tools import ToolRegistry
 from sandbox.environment import SandboxEnvironment
 
 ROOT = Path(__file__).resolve().parent
+ACTIVE_STATUSES = {'RUNNING', 'AWAITING_APPROVAL'}
+
+
+def ready_state():
+    return {'status': 'READY', 'mode': 'local', 'events': [], 'pending': None,
+            'trajectory': None, 'approvals': [], 'error': None}
 
 
 class Dashboard:
@@ -23,8 +30,7 @@ class Dashboard:
         self.db_path = db_path
         self.lock = threading.RLock()
         self.event = threading.Event()
-        self.state = {'status': 'READY', 'mode': 'local', 'events': [], 'pending': None,
-                      'trajectory': None, 'approvals': [], 'error': None}
+        self.state = ready_state()
         env = SandboxEnvironment(db_path)
         if not env.get_connection().execute('SELECT COUNT(*) FROM tickets').fetchone()[0]:
             env.reset()
@@ -33,22 +39,34 @@ class Dashboard:
     def snapshot(self):
         with self.lock:
             result = copy.deepcopy(self.state)
-        env = SandboxEnvironment(self.db_path)
-        try:
-            result['tickets'] = [dict(r) for r in env.get_connection().execute(
-                'SELECT ticket_id, subject, body, status FROM tickets ORDER BY ticket_id')]
-        finally:
-            env.close()
-        return result
+            env = SandboxEnvironment(self.db_path)
+            try:
+                result['tickets'] = [dict(r) for r in env.get_connection().execute(
+                    'SELECT ticket_id, subject, body, status FROM tickets ORDER BY ticket_id')]
+            finally:
+                env.close()
+            return result
+
+    def reset(self):
+        with self.lock:
+            if self.state['status'] in ACTIVE_STATUSES:
+                raise ValueError('Finish the current task before resetting the sandbox.')
+            env = SandboxEnvironment(self.db_path)
+            try:
+                env.reset()
+            finally:
+                env.close()
+            self.state = ready_state()
+            return self.snapshot()
 
     def start(self, ticket, mode):
         if mode not in {'local', 'cloud', 'mock'}:
             raise ValueError('Unknown model mode.')
-        if ticket not in {t['ticket_id'] for t in self.snapshot()['tickets']}:
-            raise ValueError('Select an existing ticket.')
         with self.lock:
-            if self.state['status'] in {'RUNNING', 'AWAITING_APPROVAL'}:
+            if self.state['status'] in ACTIVE_STATUSES:
                 raise ValueError('A task is already running.')
+            if ticket not in {t['ticket_id'] for t in self.snapshot()['tickets']}:
+                raise ValueError('Select an existing ticket.')
             self.state = {'status': 'RUNNING', 'mode': mode, 'ticket': ticket, 'events': [],
                           'pending': None, 'trajectory': None, 'approvals': [], 'error': None}
         threading.Thread(target=self.run, args=(ticket, mode), daemon=True).start()
@@ -158,11 +176,17 @@ def make_server(port=8765, dashboard=None):
                     app.start(data['ticket'], data['mode'])
                 elif self.path == '/api/decision':
                     app.decide(data['id'], data['approved'])
+                elif self.path == '/api/reset':
+                    if not isinstance(data, dict) or data.get('confirmed') is not True:
+                        raise ValueError('Confirm the sandbox reset first.')
+                    return self.respond(200, app.reset())
                 else:
                     return self.respond(404, {'error': 'Not found.'})
                 self.respond(200, {'ok': True})
             except (ValueError, KeyError, TypeError) as exc:
                 self.respond(400, {'error': str(exc)})
+            except sqlite3.Error:
+                self.respond(500, {'error': 'The sandbox database could not be updated. Please try again.'})
     return ThreadingHTTPServer(('127.0.0.1', port), Handler)
 
 
