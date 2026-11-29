@@ -27,12 +27,7 @@ from eval.runner import EvalRunner
 from sandbox.environment import SandboxEnvironment
 
 
-def run_interactive(ticket_id: str, use_live_api: bool = False, trace_path: Path | None = None,
-                    use_local: bool = False, probe: bool = False):
-    print("\n" + "=" * 65)
-    print(f"       STARTING THE OPERATOR (Target: {ticket_id})")
-    print("=" * 65)
-
+def create_llm(use_live_api=False, use_local=False):
     if use_live_api:
         api_key = os.getenv("BLOOMI_API_KEY", "").strip()
         base_url = os.getenv("BLOOMI_BASE_URL", "").strip()
@@ -59,6 +54,17 @@ def run_interactive(ticket_id: str, use_live_api: bool = False, trace_path: Path
     else:
         print("[LLM] Using Deterministic ReAct LLM Engine.")
         llm = MockDeterministicLLMClient()
+
+    return llm
+
+
+def run_interactive(ticket_id: str, use_live_api: bool = False, trace_path: Path | None = None,
+                    use_local: bool = False, probe: bool = False):
+    print("\n" + "=" * 65)
+    print(f"       STARTING THE OPERATOR (Target: {ticket_id})")
+    print("=" * 65)
+
+    llm = create_llm(use_live_api, use_local)
 
     if probe:
         try:

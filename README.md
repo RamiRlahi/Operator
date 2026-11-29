@@ -17,7 +17,9 @@ For real local inference, install the tested model once if missing:
 ```bat
 ollama pull qwen3:8b
 ```
-Then double-click **start.bat**, choose **1**, and enter `TKT-101`. Approve each proposed sandbox write with `y`; any other response denies it. The launcher defaults to real local inference. It never silently switches to a mock or cloud provider.
+For the browser dashboard, double-click **start-dashboard.bat**. It opens `http://127.0.0.1:8765`. Select a model mode and ticket, then click **Run agent**. Review each action and use **Approve this action** or **Reject and stop**. A pending approval expires after five minutes. Keep the launcher window open; Ctrl+C stops it. Run traces can be downloaded as JSON.
+
+For the original terminal menu, double-click **start.bat**, choose **1**, and enter `TKT-101`. Approve each proposed sandbox write with `y`; any other response denies it. The launcher defaults to real local inference. It never silently switches to a mock or cloud provider.
 
 Direct commands (from the repository folder):
 ```bat
@@ -31,6 +33,9 @@ Direct commands (from the repository folder):
 `--reset` restores seed data and removes prior sandbox changes. Evaluation uses temporary databases. The limited local evaluation simulates approvals in its harness; interactive runs always ask you.
 
 `python main.py` is still the zero-credit scripted mock for reproducible tests. It is **not a local LLM**. Choose `--local` for real Ollama inference, or `--live` for a configured cloud endpoint.
+
+### Dashboard testing
+45/45 tests pass, including separate approval per write, stale approval rejection and cross-origin request rejection. A real local browser run reached the refund checkpoint; rejection stopped the task without a write. The dashboard is local-only and adds no dependencies.
 
 ### Verified results (29 November 2026)
 - 42/42 tests passed: all 37 existing tests plus five local transport checks.
