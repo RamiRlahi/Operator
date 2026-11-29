@@ -1,5 +1,7 @@
 # Environment variables & API keys
 .env
+.venv/
+logs/
 *.env
 !.env.example
 
@@ -24,3 +26,4 @@ sandbox/data/emails/*.eml
 # Logs & trajectories
 logs/*.jsonl
 eval/results/*.json
+eval/results/

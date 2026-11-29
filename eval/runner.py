@@ -30,8 +30,11 @@ from sandbox.environment import SandboxEnvironment
 
 
 class EvalRunner:
-    def __init__(self, output_dir: Path = root_dir / "eval" / "results"):
+    def __init__(self, output_dir: Path = root_dir / "eval" / "results", scenario_ids=None):
         self.output_dir = output_dir
+        self.scenarios = [s for s in SCENARIOS if scenario_ids is None or s.scenario_id in scenario_ids]
+        if not self.scenarios or (scenario_ids is not None and len(self.scenarios) != len(set(scenario_ids))):
+            raise ValueError("Select existing scenario IDs.")
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
     def run_all(self, llm_client: Optional[BaseLLMClient] = None) -> Dict[str, Any]:
@@ -46,7 +49,7 @@ class EvalRunner:
         print("\n" + "=" * 70)
         print("          THE OPERATOR - TRAJECTORY EVALUATION BENCHMARK")
         print("=" * 70)
-        print(f"Total scenarios to evaluate: {len(SCENARIOS)}")
+        print(f"Total scenarios to evaluate: {len(self.scenarios)}")
 
         results: List[Dict[str, Any]] = []
         step_accuracies = []
@@ -63,7 +66,7 @@ class EvalRunner:
         total_recovery_cases = 0
         stop_rule_honored_count = 0
 
-        for scn in SCENARIOS:
+        for scn in self.scenarios:
             # 1. Reset Sandbox
             self.sandbox.reset()
 
@@ -262,7 +265,7 @@ class EvalRunner:
         # -------------------------------------------------------------------
         # Aggregate Metrics Calculation
         # -------------------------------------------------------------------
-        total_scenarios = len(SCENARIOS)
+        total_scenarios = len(self.scenarios)
         p50_time = statistics.median(latencies)
         p95_time = sorted(latencies)[int(0.95 * len(latencies))]
         avg_cost_per_task = statistics.mean(costs)

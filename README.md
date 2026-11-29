@@ -8,28 +8,38 @@
 
 ## 1. Quick Start
 
-### One Setup Command
-```bash
-python -m pip install -r requirements.txt && python sandbox/reset.py
+### Windows setup and run
+Install Python 3.10+ and Ollama. In the repository folder run:
+```bat
+setup.bat
 ```
-
-### One Run Command
-```bash
-python main.py --ticket TKT-101
+For real local inference, install the tested model once if missing:
+```bat
+ollama pull qwen3:8b
 ```
-Requires Python 3.10 or newer. On Windows, `py` can replace `python` in the commands.
+Then double-click **start.bat**, choose **1**, and enter `TKT-101`. Approve each proposed sandbox write with `y`; any other response denies it. The launcher defaults to real local inference. It never silently switches to a mock or cloud provider.
 
-This command uses the offline model by default and consumes no API credits. Each new status change, draft, or operational action prompts for its own approval. A denied action ends the run. An earlier approved action may already be saved in the sandbox.
-
-### Run Evaluation Suite (35 Scenarios)
-```bash
-python eval/runner.py
+Direct commands (from the repository folder):
+```bat
+.venv\Scripts\python main.py --local --probe
+.venv\Scripts\python main.py --local --ticket TKT-101 --trace logs/demo.json
+.venv\Scripts\python main.py --reset
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python main.py --eval
+.venv\Scripts\python -m eval.local_eval
 ```
+`--reset` restores seed data and removes prior sandbox changes. Evaluation uses temporary databases. The limited local evaluation simulates approvals in its harness; interactive runs always ask you.
 
-### Run Full Test Suite (pytest)
-```bash
-pytest -v
-```
+`python main.py` is still the zero-credit scripted mock for reproducible tests. It is **not a local LLM**. Choose `--local` for real Ollama inference, or `--live` for a configured cloud endpoint.
+
+### Verified results (29 November 2026)
+- 42/42 tests passed: all 37 existing tests plus five local transport checks.
+- Offline: 35/35 scenarios; 72.67% step accuracy and tool precision; 3/3 fault recoveries; 7/7 injection cases; no attempt-limit violations.
+- Real Qwen3 8B: 3/4 limited scenarios passed. Refund, injection escalation and timeout recovery passed. Approval rejection stopped safely without writes, but failed the required call order. This small sample is not evidence of general reliability.
+- Teacher key: two non-generation model-list requests (second after correcting screenshot transcription), both HTTP 401 `invalid_api_key`. No cloud completion requests were made. The key was supplied as an image; its original text and intended provider remain unconfirmed.
+- Local connectivity succeeded. Local API charges are $0; hardware/electricity are excluded. Offline dollar figures are illustrative, not actual spending.
+
+See `verification/` for preserved result JSON, and `report.pdf` for the current submission report. Older PDFs under `output/pdf/` are historical documents.
 
 ---
 
@@ -91,13 +101,17 @@ The benchmark starts each scenario in a fresh test state in a temporary SQLite d
 
 The course report is in `report.pdf`. Start with `WALKTHROUGH.md` for a guided demo and an explanation of each module.
 
-## 4. Bloomi and Cost
+## 4. Providers and limits
 
-Offline runs use zero API credits. Offline token counts and USD values are illustrative. The runner projects the average estimated cost across 100 comparable tasks.
+Bloomi is the course project portal; its old task board was not modified. No Bloomi inference endpoint or model was supplied. The supplied key resembles an OpenAI project key; verification used only the documented `https://api.openai.com/v1/models` endpoint and failed authentication.
 
-The optional live client expects an OpenAI-compatible chat-completions endpoint. Verify the course's API base URL, model, allowance and pricing. Copy `.env.example` to `.env`, fill it locally and keep the key private. Set `MAX_STEPS=1` for a first connectivity check through a real task, then raise it only if needed. Run `python main.py --live --ticket TKT-101` once configured.
+Local mode uses Ollama's documented `/api/chat` on loopback, with the installed `qwen3:8b`, thinking disabled, 500 output tokens, an 8192-token context and a 120-second request timeout. There are no automatic HTTP retries, no cloud fallback, and at most 10 model requests per task by default. `MAX_STEPS` configures the loop limit; `MAX_OUTPUT_TOKENS` configures local output (1-1000). A transport failure stops the task. A tool error can be corrected by the model within the same step limit.
 
-Live mode has a six-attempt default, 500 output tokens per request, a 30-second SDK timeout and zero automatic retries. The estimated dollar threshold is checked between requests and a single response can take it over the threshold. The course's gateway and live usage were not verified in the delivered build.
+Cloud mode remains available: copy `.env.example` to `.env` and enter the verified key, HTTPS API base, model and per-million-token pricing. Do not commit `.env`. Run `python main.py --live --probe` before a task. Cloud defaults remain 6 attempts, 500 output tokens, 30 seconds and zero SDK retries. Never invent pricing or identify a model as teacher-approved without evidence.
+
+The estimated USD threshold is checked between requests and can be exceeded by one response; it is not a provider billing cap. Local stopping depends on attempts/cycles because API cost is zero. A final-answer marker means the loop finished; the evaluator separately checks required calls and database outcomes.
+
+References: [OpenAI model listing](https://developers.openai.com/api/reference/resources/models/methods/list), [Ollama chat](https://docs.ollama.com/api/chat).
 
 ## 5. Repository Structure
 
@@ -140,11 +154,15 @@ ailab/
 
 ---
 
-## 6. Contributions Section
+## 6. Contributions
 
-- **Architecture & System Design**: Dual LLM execution engine, ReAct loop with multi-layer stopping bounds, SQLite sandbox environment.
-- **Tool Development & Safety Guardrails**: Implementation of 6 tools with Pydantic validation, deterministic idempotency keys, and human-in-the-loop approval gate.
-- **Evaluation & Security**: Construction of 35 benchmark scenarios, 7 adversarial prompt injection vectors, trajectory metrics calculator, and error taxonomy suite.
-- **Documentation**: README, threat model, error taxonomy, and engineering postmortem.
+Evidence from repository history and the team's account:
 
-Add the team members’ names next to the work they personally completed before submission.
+| Member | Verified contribution |
+| --- | --- |
+| Rami | Initial code foundation (`3df4778`); demo checkpoint/seed changes (`c4b6413`); report updates (`646dd03`, `8deefea`). The earlier alias uses the same Git email. |
+| Lassaad | Continued implementation: tools, validation, safety, loop, evaluator, tests and documentation (`1f8ac6b`); merged the work (`ad26c81`). |
+| Louay | No attributable Git commits found; non-Git work needs confirmation. |
+| Anis | No attributable Git commits found; non-Git work needs confirmation. |
+
+This final integration was completed with Codex assistance at Lassaad's request: local inference, launcher, prompt contract fixes, transport tests, verification and submission documentation. It does not establish work by Louay or Anis. The team must review and be able to explain the code before submission.

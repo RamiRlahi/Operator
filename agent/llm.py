@@ -23,6 +23,34 @@ class BaseLLMClient:
         raise NotImplementedError
 
 
+class OllamaLLMClient(BaseLLMClient):
+    """Real local inference; no credentials, automatic retries or cloud fallback."""
+
+    def __init__(self, model="qwen3:8b", base_url="http://127.0.0.1:11434", max_tokens=500):
+        from urllib.parse import urlparse
+        parsed = urlparse(base_url)
+        if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or parsed.username or parsed.password:
+            raise ValueError("Ollama must use a local HTTP loopback address.")
+        if not model or not 1 <= max_tokens <= 1000:
+            raise ValueError("A model and output limit between 1 and 1000 are required.")
+        self.model, self.base_url, self.max_tokens = model, base_url.rstrip("/"), max_tokens
+
+    def complete(self, messages):
+        import urllib.request
+        body = json.dumps({"model": self.model, "messages": messages, "stream": False,
+                           "think": False, "options": {"temperature": 0, "num_predict": self.max_tokens,
+                                                        "num_ctx": 8192}}).encode()
+        request = urllib.request.Request(self.base_url + "/api/chat", data=body,
+                                         headers={"Content-Type": "application/json"})
+        # Do not use a system HTTP proxy for local ticket data.
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=120) as response:
+            result = json.load(response)
+        content = result["message"]["content"]
+        if not result.get("done") or not content.strip():
+            raise ValueError("Local model returned no complete text response.")
+        return content, result.get("prompt_eval_count", 0), result.get("eval_count", 0), 0.0
+
+
 class OpenAILLMClient(BaseLLMClient):
     def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4o-mini", *, base_url=None,
                  max_tokens=500, input_rate=PRICE_INPUT_1M, output_rate=PRICE_OUTPUT_1M):

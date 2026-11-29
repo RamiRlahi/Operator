@@ -17,17 +17,18 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import dotenv
-dotenv.load_dotenv()
+dotenv.load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from agent.checkpoint import HumanCheckpoint
-from agent.llm import MockDeterministicLLMClient, OpenAILLMClient
+from agent.llm import MockDeterministicLLMClient, OpenAILLMClient, OllamaLLMClient
 from agent.loop import AgentLoop
 from agent.tools import ToolRegistry
 from eval.runner import EvalRunner
 from sandbox.environment import SandboxEnvironment
 
 
-def run_interactive(ticket_id: str, use_live_api: bool = False, trace_path: Path | None = None):
+def run_interactive(ticket_id: str, use_live_api: bool = False, trace_path: Path | None = None,
+                    use_local: bool = False, probe: bool = False):
     print("\n" + "=" * 65)
     print(f"       STARTING THE OPERATOR (Target: {ticket_id})")
     print("=" * 65)
@@ -50,9 +51,23 @@ def run_interactive(ticket_id: str, use_live_api: bool = False, trace_path: Path
         llm = OpenAILLMClient(api_key=api_key, base_url=base_url, model=model,
                              input_rate=input_rate, output_rate=output_rate)
         print(f"[LLM] Using live API with model {model}.")
+    elif use_local:
+        llm = OllamaLLMClient(model=os.getenv("OLLAMA_MODEL", "qwen3:8b"),
+                              base_url=os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434"),
+                              max_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "500")))
+        print(f"[LLM] Real local Ollama model: {llm.model}. No paid API requests.")
     else:
         print("[LLM] Using Deterministic ReAct LLM Engine.")
         llm = MockDeterministicLLMClient()
+
+    if probe:
+        try:
+            response, tokens_in, tokens_out, cost = llm.complete([{"role": "user", "content": "Reply with OK only."}])
+            print(f"Connectivity OK. Tokens: {tokens_in} input / {tokens_out} output. Estimated API cost: ${cost:.6f}")
+            return 0
+        except Exception as exc:
+            print(f"Connectivity failed ({type(exc).__name__}). No automatic retry.")
+            return 1
 
     max_steps = int(os.getenv("MAX_STEPS", "6" if use_live_api else "10"))
     budget = float(os.getenv("BUDGET_LIMIT_USD", "0.01" if use_live_api else "0.25"))
@@ -84,7 +99,7 @@ def run_interactive(ticket_id: str, use_live_api: bool = False, trace_path: Path
     elif trajectory.error_summary:
         print(f"\nTermination Notice:\n{trajectory.error_summary}")
     print("=" * 65 + "\n")
-    return 1 if trajectory.status == "FAILED" else 0
+    return 0 if trajectory.status == "SUCCESS" else 1
 
 
 def main():
@@ -94,8 +109,12 @@ def main():
     mode.add_argument("--eval", action="store_true", help="Run the offline evaluation suite")
     mode.add_argument("--reset", action="store_true", help="Reset sandbox database")
     mode.add_argument("--live", action="store_true", help="Use the configured Bloomi endpoint")
+    mode.add_argument("--local", action="store_true", help="Use a real local Ollama model")
+    parser.add_argument("--probe", action="store_true", help="One connectivity request; no tools or writes")
     parser.add_argument("--trace", type=Path, help="Save the interactive run's trajectory as JSON")
     args = parser.parse_args()
+    if args.probe and not (args.live or args.local):
+        parser.error("--probe requires --live or --local")
 
     if args.reset:
         env = SandboxEnvironment()
@@ -111,7 +130,8 @@ def main():
 
     if not re.fullmatch(r"TKT-[A-Za-z0-9_-]+", args.ticket):
         parser.error("--ticket must be a ticket ID, such as TKT-101")
-    return run_interactive(args.ticket, use_live_api=args.live, trace_path=args.trace)
+    return run_interactive(args.ticket, use_live_api=args.live, trace_path=args.trace,
+                           use_local=args.local, probe=args.probe)
 
 
 if __name__ == "__main__":

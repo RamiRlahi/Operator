@@ -19,3 +19,12 @@ We removed a startup ping that used an API request before the task began. The de
 ## What the figures still leave open
 
 Offline success measures the seeded scenarios and their declared assertions. Extra tool calls lower the trajectory score, and some fixtures allow more than one valid way to progress. The offline simulator's injection results do not establish how a live model responds. A small live spot-check and a fuller argument-level benchmark would provide the next evidence.
+
+
+## Real-model integration, 29 November 2026
+
+The scripted mock hid incomplete tool documentation. Initial Qwen3 8B evaluation passed only 2/4 cases: the model guessed action names and payload fields, used full sentences against substring search, and wrote unnecessary drafts. Adding explicit tool contracts and workflow guidance improved the same limited set to 3/4, without weakening the evaluator. The rejection case still fails call ordering while the approval gate safely prevents writes. These are development-set results, not an independent holdout.
+
+The screenshot-transcribed teacher key was rejected twice by OpenAI model listing, including one corrected transcription. We made no cloud completion calls and selected the already-installed local model instead. This does not prove the teacher's original text key is invalid. Bloomi's old project tasks were left alone.
+
+A new transport test initially used Mock for a context manager; replacing it with MagicMock fixed the test fixture. All 42 tests then passed. A subset-evaluation denominator was corrected to use the selected scenarios rather than all 35. Non-success CLI termination now returns a nonzero exit code. No human approval was bypassed in the interactive application; evaluation decisions are explicitly simulated in temporary databases.
