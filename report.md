@@ -1,6 +1,6 @@
 # The Operator: Project Report
 
-CS496 AI Engineering, Project 3 | 30 November 2026 | Instructor: Dr. Abdeldjalil Labed
+CS496 AI Engineering, Project 3 | 1 December 2026 | Instructor: Dr. Abdeldjalil Labed
 
 **Team:** Rami, Lassaad, Louay and Anis
 
@@ -31,7 +31,7 @@ The request limit does not limit how long a person takes to decide. The dashboar
 
 ## 4. Results
 
-**All 91 automated tests pass.** We measured the scripted evaluation and real models separately. Full results are in `verification/`.
+**All 94 automated tests pass** on the current `main`, which includes the EU AI Act controls and the latest dashboard update. We re-ran the scripted evaluation on this code on 1 December and got the same results. We measured the scripted evaluation and real models separately. Full results are in `verification/`.
 
 | Measure | Scripted demo, not AI (35) | `qwen2.5:3b` (4) | `qwen3.5:4b` (4) |
 |---|---|---|---|
@@ -56,7 +56,7 @@ The scripted demo follows fixed rules, so its results test the application, **no
 
 ## 5. Errors and recovery
 
-Invalid input, missing records, unknown tools, rule violations, missing checks, timeouts and model failures produce short errors without stack traces. The model can correct tool errors within its request limit. Model connection failures end the run. Rejected changes are not saved, but earlier approved changes are kept. If a customer's message contains "Error:", it is no longer treated as a tool failure. See `errors.md`.
+Invalid input, missing records, unknown tools, rule violations, missing checks, timeouts and model failures produce short errors without stack traces. The model can correct tool errors within its request limit. Model connection failures end the run. The dashboard then gives advice for the selected mode, such as checking that Ollama is running, without showing the raw error. Rejected changes are not saved, but earlier approved changes are kept. If a customer's message contains "Error:", it is no longer treated as a tool failure. See `errors.md`.
 
 ## 6. Security
 
@@ -72,7 +72,7 @@ All customer-written text is escaped and marked as untrusted. The code limits ea
 | **Safety and accountability** | The audit log links proposals, decisions and changes. Names are not verified because there is no login. |
 | **Data protection** | Fictional data only. The model does not receive the plan or balance. Real use would need a login, encryption, retention periods and a GDPR review. |
 
-**The Operator is suitable for a course demo, but not for real customers.** See `ai_act_review_full.pdf` for the full review, evidence and remaining work.
+**The Operator is suitable for a course demo, but not for real customers.** See `ai_act_review.pdf` for a 2-page summary, and `ai_act_review_full.pdf` for the full review, evidence and remaining work.
 
 ## 8. Models and cost
 
@@ -88,9 +88,9 @@ On Windows, run `setup.bat` once, then `start-dashboard.bat`. For real AI, insta
 
 | Member | Contribution shown in Git |
 |---|---|
-| **Rami** | Initial code, demo approvals and data, and report updates |
+| **Rami** | Initial code, demo approvals and data, report updates, merging the AI Act work into `main`, and the 2-page AI Act review |
 | **Lassaad** | Tools, safety, agent loop, evaluation, tests, documentation, local AI, launchers and dashboard |
-| **Anis** | Three commits from the `anischelly26` account on the `ANIS` branch of `anischelly26/Operator`. They are the source of the current refund rules. |
-| **Louay** | No commits found. Any other contribution needs to be confirmed. |
+| **Anis** | Three commits from the `anischelly26` account add the EU AI Act controls, review and real-model evidence (`b0584bb`, `f6cd928`, `b941b22`, merged in pull request #2). Earlier commits on the `ANIS` branch of `anischelly26/Operator` are the source of the current refund rules. |
+| **Louay** | Mode-specific failure guidance in the dashboard, with tests (`d2f7d9c`) |
 
-**AI assistance:** Codex helped with the 29 November version at Lassaad's request. Claude Code helped with the 30 November review, controls, tests and documents. AI assistance does not count as a team member's work. Each member must check these contributions, review the code and be able to explain it. This report replaces the earlier reports in `output/pdf/`.
+**AI assistance:** Codex helped with the 29 November version at Lassaad's request. Claude Code helped with the 30 November review, controls, tests and documents, and with the 1 December merge, the 2-page AI Act review and this update. AI assistance does not count as a team member's work. Each member must check these contributions, review the code and be able to explain it. This report replaces the earlier reports in `output/pdf/`.

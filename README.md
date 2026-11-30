@@ -77,7 +77,7 @@ These rules are enforced in Python, so they do not depend on the model following
 
 ### Tests and scripted evaluation (30 November 2026)
 
-**All 91 tests pass.** The evaluation below uses the scripted demo, so it tests the application. **It does not measure how well an AI model performs.**
+**All 94 tests pass** (rechecked on 1 December after the merge into `main`). The evaluation below uses the scripted demo, so it tests the application. **It does not measure how well an AI model performs.**
 
 | Measure | Result |
 |---|---|
@@ -179,7 +179,7 @@ The [EU AI Act review](ai_act_review.md) lists what must be done before real use
 agent/          Agent loop, models, tools, approvals, refund rules and AI notices
 sandbox/        SQLite database, audit log and demo data
 eval/           35 evaluation scenarios and their scoring
-tests/          91 automated tests (AI Act controls: test_ai_act_controls.py)
+tests/          94 automated tests (AI Act controls: test_ai_act_controls.py)
 verification/   Saved evaluation results
 docs/           Screenshot
 dashboard.py    Local dashboard server (page: dashboard.html)
@@ -194,9 +194,9 @@ This table uses the Git history and the team's account. **Each member should che
 
 | Member | Contribution shown in Git |
 |---|---|
-| Rami | Initial code (`3df4778`), demo approvals and data (`c4b6413`), and report updates (`646dd03`, `8deefea`). The first two use an earlier alias with the same Git email address. |
+| Rami | Initial code (`3df4778`), demo approvals and data (`c4b6413`), report updates (`646dd03`, `8deefea`), the merge of the AI Act work into `main` (`2a607ec`) and the 2-page AI Act review (`2fd61c4`). The first two use an earlier alias with the same Git email address. |
 | Lassaad | Tools, validation, safety, agent loop, evaluation, tests and documentation (`1f8ac6b`, merged in `ad26c81`), local AI, launchers and results (`23a0587`), and the dashboard (`8eceebd`, `9d40349`) |
-| Anis | Three commits from the `anischelly26` account on the [`ANIS` branch](https://github.com/anischelly26/Operator/tree/ANIS) (`8cb604f`, `e32f10d`, `631791f`). The refund rules in `agent/refunds.py` come from this branch. |
-| Louay | No commits found. Any other contribution needs to be confirmed. |
+| Anis | EU AI Act controls, review and real-model evidence (`b0584bb`, `f6cd928`, `b941b22`, merged in pull request #2). Three earlier commits on the [`ANIS` branch](https://github.com/anischelly26/Operator/tree/ANIS) (`8cb604f`, `e32f10d`, `631791f`) are the source of the refund rules in `agent/refunds.py`. |
+| Louay | Mode-specific failure guidance in the dashboard, with tests (`d2f7d9c`) |
 
-**AI assistance:** Codex helped with the 29 November version at Lassaad's request. Claude Code helped with the 30 November AI Act review, controls, tests and documents. AI assistance does not count as a team member's work. Each member must review the code and be able to explain it.
+**AI assistance:** Codex helped with the 29 November version at Lassaad's request. Claude Code helped with the 30 November AI Act review, controls, tests and documents, and with the 1 December merge, the 2-page AI Act review and the report update. AI assistance does not count as a team member's work. Each member must review the code and be able to explain it.

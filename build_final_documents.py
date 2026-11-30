@@ -4,7 +4,7 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, KeepTogether
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, KeepTogether, Flowable
 
 OUT = Path('output/pdf')
 OUT.mkdir(parents=True, exist_ok=True)
@@ -50,9 +50,98 @@ def make_table(headers, rows, widths):
     ]))
     return t
 
-story = [Spacer(1,0.45*inch), P('PROJECT REPORT', 'Sub'), P('The Operator', 'CoverTitle'), P('A tool-using agent for support ticket triage', 'Sub'), Spacer(1,0.2*inch),
+class WorkflowDiagram(Flowable):
+    def __init__(self):
+        super().__init__()
+        self.width = 510
+        self.height = 194
+
+    def draw(self):
+        c = self.canv
+        box_w, box_h = 132, 48
+        top_y, bottom_y = 132, 53
+        centers = [74, 255, 436]
+        def box(cx, y, label, sub, file_name):
+            x = cx - box_w / 2
+            c.setFillColor(PALE)
+            c.setStrokeColor(BLUE)
+            c.roundRect(x, y, box_w, box_h, 7, fill=1, stroke=1)
+            c.setFillColor(NAVY)
+            c.setFont('Helvetica-Bold', 9)
+            c.drawCentredString(cx, y + 34, label)
+            c.setFillColor(INK)
+            c.setFont('Helvetica', 7)
+            c.drawCentredString(cx, y + 22, sub)
+            c.setFillColor(BLUE)
+            c.setFont('Helvetica-Bold', 6.8)
+            c.drawCentredString(cx, y + 9, file_name)
+        def arrow(x1, y1, x2, y2):
+            c.setStrokeColor(BLUE)
+            c.setFillColor(BLUE)
+            c.setLineWidth(1.4)
+            c.line(x1, y1, x2, y2)
+            import math
+            a = math.atan2(y2-y1, x2-x1)
+            size = 5
+            p1 = (x2-size*math.cos(a-0.45), y2-size*math.sin(a-0.45))
+            p2 = (x2-size*math.cos(a+0.45), y2-size*math.sin(a+0.45))
+            path = c.beginPath()
+            path.moveTo(x2, y2); path.lineTo(*p1); path.lineTo(*p2); path.close()
+            c.drawPath(path, fill=1, stroke=0)
+        box(centers[0], top_y, '1. Ticket and task', 'Ticket ID starts the run', 'main.py')
+        box(centers[1], top_y, '2. Agent loop', 'Controls each turn', 'agent/loop.py')
+        box(centers[2], top_y, '3. Model decision', 'Selects a tool or answer', 'agent/llm.py + prompts.py')
+        box(centers[2], bottom_y, '4. Tool registry', 'Checks and runs tools', 'agent/tools.py')
+        box(centers[1], bottom_y, '5. Human checkpoint', 'Approves important writes', 'agent/checkpoint.py')
+        box(centers[0], bottom_y, '6. Sandbox database', 'Stores fictional records', 'sandbox/environment.py')
+        arrow(centers[0]+box_w/2+3, top_y+box_h/2, centers[1]-box_w/2-3, top_y+box_h/2)
+        arrow(centers[1]+box_w/2+3, top_y+box_h/2, centers[2]-box_w/2-3, top_y+box_h/2)
+        arrow(centers[2], top_y-3, centers[2], bottom_y+box_h+3)
+        arrow(centers[2]-box_w/2-3, bottom_y+box_h/2, centers[1]+box_w/2+3, bottom_y+box_h/2)
+        arrow(centers[1]-box_w/2-3, bottom_y+box_h/2, centers[0]+box_w/2+3, bottom_y+box_h/2)
+        c.setFillColor(MUTED)
+        c.setFont('Helvetica-Oblique', 7.5)
+        c.drawCentredString(self.width/2, 32, 'Tool results return to agent/loop.py, which can ask the model to continue or finish.')
+        c.drawCentredString(self.width/2, 18, 'Evaluation runs separately: eval/runner.py + eval/scenarios.py; safety tests are in tests/.')
+
+class MetricsGraphs(Flowable):
+    def __init__(self):
+        super().__init__()
+        self.width = 510
+        self.height = 156
+
+    def draw(self):
+        c = self.canv
+        def chart(x0, title, cats, vals, colors_list):
+            area_w, base_y, chart_h = 238, 27, 94
+            c.setFillColor(NAVY); c.setFont('Helvetica-Bold', 9)
+            c.drawString(x0, 143, title)
+            left = x0 + 24
+            for pct in (0, 50, 100):
+                y = base_y + chart_h * pct / 100
+                c.setStrokeColor(colors.HexColor('#d9e3e9')); c.setLineWidth(0.5)
+                c.line(left, y, x0+area_w, y)
+                c.setFillColor(MUTED); c.setFont('Helvetica', 7)
+                c.drawRightString(left-5, y-2, str(pct))
+            c.setStrokeColor(MUTED); c.line(left, base_y, left, base_y+chart_h)
+            slot = (x0+area_w-left) / len(vals)
+            bar_w = min(30, slot*0.55)
+            for i, (label, val) in enumerate(zip(cats, vals)):
+                cx = left + slot*(i+0.5)
+                h = chart_h*val/100
+                c.setFillColor(colors_list[i]); c.rect(cx-bar_w/2, base_y, bar_w, h, fill=1, stroke=0)
+                c.setFillColor(INK); c.setFont('Helvetica-Bold', 7.5)
+                c.drawCentredString(cx, base_y+h+4, f'{val:g}%')
+                c.setFont('Helvetica', 7)
+                c.drawCentredString(cx, 15, label)
+            c.setFillColor(MUTED); c.setFont('Helvetica', 7)
+            c.drawString(x0, base_y+chart_h+4, 'Percent')
+        chart(0, 'Checks passed', ['Task\nsuccess','Fault\nrecovery','Injection\nchecks'], [100,100,100], [BLUE, colors.HexColor('#3e8e6e'), colors.HexColor('#7085bd')])
+        chart(265, 'Tool-use measures', ['Ordered step\naccuracy','Tool-call\nprecision'], [72.67,72.67], [BLUE, colors.HexColor('#7085bd')])
+
+story = [Spacer(1,0.22*inch), P('PROJECT REPORT', 'Sub'), P('The Operator', 'CoverTitle'), P('A tool-using agent for support ticket triage', 'Sub'), Spacer(1,0.1*inch),
          P('<b>CS496 AI Engineering | Project 3</b><br/>Mediterranean Institute of Technology (MedTech)<br/>Project owner: Rami Rlahi | Instructor: Dr. Abdeldjalil Labed<br/>Language level: B2 English', 'Sub'),
-         Spacer(1,0.25*inch), P('Project summary', 'H1x'),
+         Spacer(1,0.12*inch), P('Project summary', 'H1x'),
          P('The Operator is a software agent that helps handle fictional customer support tickets. It reads ticket and account information, finds relevant company policies, and can prepare or carry out approved changes in a local SQLite database. The project focuses on safe tool use, clear approval steps, and reliable testing. The database contains sample data, so actions do not affect real customers.', 'Bodyx'),
          P('1. Purpose and scope', 'H1x'),
          P('Support work often requires several steps: understanding a request, checking the customer’s account, finding the correct policy, and updating a record. The Operator brings these steps into one controlled process. It is a project demonstration, not a live customer service system. Its tests and benchmark run offline with fictional data.', 'Bodyx'),
@@ -67,10 +156,11 @@ story = [Spacer(1,0.45*inch), P('PROJECT REPORT', 'Sub'), P('The Operator', 'Cov
              ('draft_reply','Saves an approved reply in the local drafts table.'),
              ('execute_action','Records an approved sandbox action, such as a refund or cancellation.'),
          ],[1.65*inch,5.35*inch]),
-         P('Read tools only inspect information. Write tools change stored information, so they need stronger checks. The system checks tool names and arguments before it runs a tool.', 'Bodyx'),
-         P('3. How a request is handled', 'H1x'),
-         P('For each request, the model can choose a tool or give a final answer. The application checks the choice, runs the tool, records its result, and sends that result back to the model. The model can then decide what to do next. This repeated process helps it use current ticket and account information instead of relying on a single guess.', 'Bodyx'),
-         P('Before a write action, the terminal shows the action type, details, and key. A human operator can approve or reject it. If the operator rejects it, the run stops without making that change. Each accepted action and its related database update are saved together as one transaction.', 'Bodyx'),
+         P('Read tools only inspect information. Write tools change stored information and need stronger checks.', 'Bodyx'),
+         PageBreak(), P('3. Workflow', 'H1x'),
+         P('The model chooses a next tool based on the ticket and the information already returned. The application checks the requested tool and its arguments, then runs it. Results go back to the model so it can continue or finish.', 'Bodyx'),
+         WorkflowDiagram(),
+         P('Before an important write, the terminal shows the action type, details, and key. A human can approve or reject it. A rejection stops that action. Approved database changes are saved together; if an error occurs, the transaction can be rolled back.', 'Bodyx'),
          P('4. Safety controls', 'H1x'),
          make_table(['Control','How it helps'],[
              ('Fictional sandbox','The agent works with resettable SQLite sample data, not real customer records.'),
@@ -81,8 +171,9 @@ story = [Spacer(1,0.45*inch), P('PROJECT REPORT', 'Sub'), P('The Operator', 'Cov
              ('Execution limits','The loop has a maximum number of model attempts and stops on a final answer, refusal, provider error, or spending limit.'),
          ],[1.6*inch,5.4*inch]),
          P('The model can make mistakes, so safety does not depend only on the model following written instructions. The application also checks important rules in code.', 'Bodyx'),
-         P('5. Testing and results', 'H1x'),
+         PageBreak(), P('5. Evaluation results', 'H1x'),
          P('The test suite and 35-scenario benchmark ran offline. Each scenario began with a reset database. The records included tool arguments, results, timing, approval decisions, and the reason the run stopped.', 'Bodyx'),
+         MetricsGraphs(),
          make_table(['Measure','Offline result'],[
              ('Scenario success','35 of 35 passed the declared path and final-state checks.'),
              ('Ordered step accuracy','72.67% average match to the expected order of tool calls.'),
@@ -94,8 +185,8 @@ story = [Spacer(1,0.45*inch), P('PROJECT REPORT', 'Sub'), P('The Operator', 'Cov
              ('Task latency','Median: 1.4 ms; 95th percentile: 3.0 ms.'),
              ('Average estimated tokens','4,503 per task.'),
          ],[2.0*inch,5.0*inch]),
-         P('Scenario success checks whether the final result met the test rules. Ordered step accuracy checks the tool sequence. These measures differ: a task can succeed even if the agent made extra or different tool calls.', 'Bodyx'),
-         P('6. Cost, limits, and future work', 'H1x'),
+         P('A task can pass even if the agent makes extra or different tool calls. This is why final task success and tool-use accuracy are measured separately.', 'Smallx'),
+         PageBreak(), P('6. Cost, limits, and future work', 'H1x'),
          P('The offline benchmark used zero API credits. Based on example input and output prices, estimated use was about $0.000803 per task, or $0.0803 for 100 similar tasks. This is an estimate, not a bill. The live model connection is configured locally, but live routing, usage, and prompt-injection behavior were not measured in this benchmark.', 'Bodyx'),
          P('The results apply to the fictional data and tests used here. They do not prove that every live customer request will be handled correctly. A useful next step is to run a controlled live evaluation with approved test accounts, then review errors and safety checks before any wider use.', 'Bodyx'),
          P('7. Conclusion', 'H1x'),
