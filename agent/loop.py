@@ -8,13 +8,14 @@ Implements the core Plan -> Act -> Observe cycle with:
 
 import json
 import re
+import secrets
 import time
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from agent.llm import BaseLLMClient
 from agent.models import AgentStep, ToolCall, ToolResult, Trajectory
-from agent.prompts import SYSTEM_PROMPT
+from agent.prompts import PROMPT_VERSION, SYSTEM_PROMPT
 from agent.tools import ToolRegistry
 
 
@@ -26,20 +27,53 @@ class AgentLoop:
         max_steps: int = 10,
         max_budget_usd: float = 0.25,
         max_cycles: int = 2,
+        should_stop: Optional[Callable[[], bool]] = None,
     ):
         self.llm = llm
         self.tools = tools
         self.max_steps = max_steps
         self.max_budget_usd = max_budget_usd
         self.max_cycles = max_cycles
+        self.should_stop = should_stop or (lambda: False)  # Lets a person stop the run
 
     def run(self, task_id: str, prompt: str, scenario_name: str = "default") -> Trajectory:
         start_time = time.perf_counter()
         trajectory = Trajectory(
             task_id=task_id,
             scenario_name=scenario_name,
+            run_id=f"{task_id}-{secrets.token_hex(4)}",
+            model=getattr(self.llm, "label", type(self.llm).__name__),
+            is_ai=getattr(self.llm, "is_ai", True),
+            prompt_version=PROMPT_VERSION,
         )
+        try:
+            self.tools.start_run(trajectory.run_id, trajectory.model, trajectory.is_ai, PROMPT_VERSION)
+        except Exception as e:
+            trajectory.status = "FAILED"
+            trajectory.error_summary = f"The audit log is unavailable ({type(e).__name__}), so the run did not start."
+            return trajectory
 
+        try:
+            self._run_steps(trajectory, prompt)
+        except KeyboardInterrupt:
+            self._mark_stopped(trajectory)
+
+        trajectory.total_steps = len(trajectory.steps)
+        trajectory.duration_seconds = round(time.perf_counter() - start_time, 3)
+        try:
+            self.tools.finish_run(trajectory.status, trajectory.final_answer or trajectory.error_summary or "")
+        except Exception as e:
+            trajectory.status = "FAILED"
+            trajectory.error_summary = (f"The final audit entry could not be saved ({type(e).__name__}). "
+                                        "Check the saved changes.")
+        return trajectory
+
+    @staticmethod
+    def _mark_stopped(trajectory: Trajectory) -> None:
+        trajectory.status = "STOPPED_BY_USER"
+        trajectory.error_summary = "A person stopped the run. Changes approved and saved earlier are kept."
+
+    def _run_steps(self, trajectory: Trajectory, prompt: str) -> None:
         messages: List[Dict[str, str]] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": prompt},
@@ -50,6 +84,10 @@ class AgentLoop:
         step_idx = 0
         while True:
             step_idx += 1
+
+            if self.should_stop():
+                self._mark_stopped(trajectory)
+                break
 
             # ---------------------------------------------------------------
             # Stopping Condition 1: Max Steps Limit
@@ -80,6 +118,11 @@ class AgentLoop:
             trajectory.total_tokens_in += tokens_in
             trajectory.total_tokens_out += tokens_out
             trajectory.total_cost_usd += cost_usd
+
+            # If someone clicked Stop while the model was working, ignore its response.
+            if self.should_stop():
+                self._mark_stopped(trajectory)
+                break
 
             thought, action_str, final_answer = self._parse_output(response_text)
 
@@ -134,6 +177,7 @@ class AgentLoop:
                     break
 
             # Execute Tool
+            self.tools.stated_reason = thought
             tool_result = self.tools.execute(tool_call)
 
             step = AgentStep(
@@ -152,6 +196,9 @@ class AgentLoop:
 
             # Check if human rejected the write action
             if tool_result.error_type == "UserRejectionError":
+                if self.should_stop():
+                    self._mark_stopped(trajectory)
+                    break
                 trajectory.status = "HUMAN_REJECTED"
                 trajectory.error_summary = "Operation terminated because human checkpoint rejected the write action."
                 break
@@ -162,10 +209,6 @@ class AgentLoop:
             if tool_result.error_type:
                 observation = f"{tool_result.error_type} from {tool_call.name}: {observation}"
             messages.append({"role": "user", "content": f"Observation: {observation}"})
-
-        trajectory.total_steps = len(trajectory.steps)
-        trajectory.duration_seconds = round(time.perf_counter() - start_time, 3)
-        return trajectory
 
     def _parse_output(self, text: str) -> Tuple[str, Optional[str], Optional[str]]:
         thought = ""

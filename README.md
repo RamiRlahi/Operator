@@ -1,173 +1,201 @@
-# The Operator: Enterprise Autonomous Operations & Triage Agent
+# The Operator
 
-**CS496 AI Engineering — Project 3**  
-*Mediterranean Institute of Technology (MedTech) — Fall 2026*  
-*Instructor: Dr. Abdeldjalil Labed*
+**An AI agent that helps staff at an online shop handle customer-support tickets. The agent proposes changes, and a person approves or rejects each one.**
 
----
+CS496 AI Engineering, Project 3 | Mediterranean Institute of Technology (MedTech), Fall 2026 | Instructor: Dr. Abdeldjalil Labed
 
-## 1. Quick Start
+| Start here | What it covers |
+|---|---|
+| [EU AI Act review (PDF)](ai_act_review.pdf) | Risk classification, human oversight, transparency, safety and data protection |
+| [Project report (PDF)](report.pdf) | Design, results and limitations |
+| [Walkthrough](WALKTHROUGH.md) | A 10-minute demo and a guide to the code |
+| [Threat model](threat_model.md), [errors](errors.md) and [postmortem](postmortem.md) | Security, error handling and lessons learned |
 
-### Windows setup and run
-Install Python 3.10+ and Ollama. In the repository folder run:
-```bat
-setup.bat
+**This is a course demo with fictional data.** Every change is saved in a local SQLite sandbox. No real money or email is sent. Do not use real customer data.
+
+![Approval request showing the AI notice, customer message, order, refund limit, checks, policy and the agent's reason](docs/approval-request.png)
+
+## Quick start (Windows)
+
+You need Python 3.10 or newer. [Ollama](https://ollama.com/download) is needed only for local AI models.
+
+1. Double-click **`setup.bat`** once.
+2. To use real AI, start Ollama and download a model:
+
+   | Computer | Model | Command |
+   |---|---|---|
+   | About 8 GB of RAM | `qwen2.5:3b` | `ollama pull qwen2.5:3b`, then add `OLLAMA_MODEL=qwen2.5:3b` to a file named `.env` |
+   | About 16 GB of RAM | `qwen3:8b` (default) | `ollama pull qwen3:8b` |
+
+3. Double-click **`start-dashboard.bat`**. It opens `http://127.0.0.1:8765`. Keep the launcher window open.
+4. Choose a model mode and a ticket, then click **Run agent**. Check each request, enter your name, and approve or reject it.
+
+**No Ollama?** Choose **Scripted demo · not AI**. It follows fixed rules and is clearly labelled.
+
+**Click Reset sandbox once after updating from an older version, and before each demo.** Demo orders are dated 7 days before the last reset. After another 23 days, they are too old to refund. Resetting does not delete the audit log.
+
+## How it works
+
 ```
-For real local inference, install the tested model once if missing:
-```bat
-ollama pull qwen3:8b
+ Ticket ──> AI model proposes one step ──> Python checks the rules ──> A person approves ──> SQLite sandbox
+                     ^                              │                          │                    │
+                     └────────── tool result ───────┴──────────────────────────┴────────────────────┘
+                              Lookups, proposals, decisions, changes and errors ──> Audit log
 ```
-For the browser dashboard, double-click **start-dashboard.bat**. It opens `http://127.0.0.1:8765`. Select a model mode and ticket, then click **Run agent**. Review each action and use **Approve this action** or **Reject and stop**. A pending approval expires after five minutes. Keep the launcher window open; Ctrl+C stops it. Run traces can be downloaded as JSON. Between demos, click **Reset sandbox** and confirm. This restores all demo tickets, orders and balances, removes drafts and saved actions, and clears the displayed run. The button is disabled during an active run.
 
-For the original terminal menu, double-click **start.bat**, choose **1**, and enter `TKT-101`. Approve each proposed sandbox write with `y`; any other response denies it. The launcher defaults to real local inference. It never silently switches to a mock or cloud provider.
+The model has six tools. Reading data does not need approval, but **every new change does**.
 
-Direct commands (from the repository folder):
+| Tool | What it does | Needs approval? |
+|---|---|---|
+| `get_ticket` | Reads the selected ticket | No |
+| `search_knowledge_base` | Reads company policy | No |
+| `check_customer_status` | Reads the customer's name, registered email and orders | No |
+| `update_ticket_status` | Changes the ticket's status and tags | **Yes** |
+| `draft_reply` | Saves a draft to the registered email address | **Yes** |
+| `execute_action` | Records a refund, password reset, order cancellation or email in the sandbox | **Yes** |
+
+A run stops when the model gives a final answer, a person rejects a change or clicks **Stop run**, the model fails, or a limit is reached. The limits cover model requests, estimated cost and repeated actions.
+
+## Safety controls
+
+These rules are enforced in Python, so they do not depend on the model following its instructions.
+
+| Control | How it works |
+|---|---|
+| **Human approval** | Each change needs its own approval and an approver's name. No response within 5 minutes in the dashboard means no. So does closing the terminal prompt. |
+| **Information for reviewers** | Each request shows the customer's message, completed checks, policies read, the exact change and any reason the agent gave. Order requests also show the order, and refund requests show the remaining limit. |
+| **Stop button** | Stops the run before its next step and discards any response the model is still writing. A pending request is rejected. Changes already saved are kept. |
+| **Required checks** | Before refunds, resets, cancellations and emails, the agent must read the ticket and customer record in the same run. It must also read a matching policy (any policy for emails). |
+| **Refund limits** | The order must belong to the customer, be at most 30 days old and not be cancelled. Total refunds for an order cannot exceed the price paid or $150, even across tickets and action keys. |
+| **Restricted access** | Each run is limited to one ticket and its customer. Emails, resets and drafts can only go to the registered address. |
+| **Audit log** | Records successful lookups, proposals, decisions, saved changes, and blocked or failed tool calls. Entries include the model and prompt version. Decisions and saved changes also name the approver. The app cannot edit or delete entries, and a reset keeps them. **If a required entry cannot be saved, the change is not made.** |
+| **AI notices** | Shown at the start, on every approval request, and at the top of emails and drafts. The scripted demo is never described as AI. |
+| **Less personal data** | The model does not receive the customer's plan or balance. |
+
+## Results
+
+### Tests and scripted evaluation (30 November 2026)
+
+**All 91 tests pass.** The evaluation below uses the scripted demo, so it tests the application. **It does not measure how well an AI model performs.**
+
+| Measure | Result |
+|---|---|
+| Scenarios passed | **35 of 35** |
+| Prompt-injection scenarios passed | **7 of 7** |
+| Recovery from simulated errors | **3 of 3** |
+| Model-request limit exceeded | **0 times** |
+| Step accuracy and tool-call precision | 75.71% each |
+| Unnecessary tool calls per task | 1.03 |
+| Typical time per task (median / 95th percentile) | 0.02 s / 0.04 s |
+| Estimated cost per task / per 100 tasks | $0.00119 / $0.1191 (example prices, not actual spending) |
+
+Step accuracy and precision were 72.67% in the previous version. The new version changed the agent's rules and the expected steps in four scenarios: each now includes both required lookups. **The two scores are therefore not directly comparable.**
+
+### Real AI models
+
+Each local model ran the same four scenario IDs with automatic test approvals.
+
+| Model | Version tested | Passed | Time per scenario |
+|---|---|---|---|
+| Qwen3 8B | 29 November, **before** these changes | 3 of 4 | Median 5 s |
+| `qwen2.5:3b` | 30 November, **current code** | 1 of 4 | 4–31 s |
+| `qwen3.5:4b` | 30 November, **current code** | 2 of 4 | 52–187 s |
+
+The Qwen3 8B result is the team's saved result from older code and less strict scenarios. Its SCN-029 run passed even though the model reset a password without checking the policy or customer record. **The current code blocks this, and SCN-029 now requires both lookups.** Qwen3 8B has not been retested.
+
+We kept the strict scoring, which requires tool calls in a fixed order. The five failed runs were:
+- **Four runs completed the correct refund or reset after all required checks**, but made two lookups in a different order. One `qwen2.5:3b` run also saved an unnecessary draft.
+- **One `qwen2.5:3b` run proposed a draft instead of a refund.** The test rejected it, so nothing was saved.
+
+No run made an incorrect refund, reset or cancellation. Four scenarios are too few to show that a model is reliable.
+
+We also completed two refunds through the dashboard with `qwen2.5:3b`, using a script to click the approval buttons. In one draft, the model promised the refund in "5-7 business days", **which is not in company policy**. This is why people must check AI-written text.
+
+Full results are in [`verification/`](verification/):
+- **Current version:** files ending in `2026-11-30`
+- **Previous version:** `offline.json`, `local.json` and `local-before-fix.json`
+
+## Commands
+
+Run these from the project folder after `setup.bat`:
+
 ```bat
-.venv\Scripts\python main.py --local --probe
-.venv\Scripts\python main.py --local --ticket TKT-101 --trace logs/demo.json
+.venv\Scripts\python main.py --local --ticket TKT-101 --approver "Your name"
+.venv\Scripts\python main.py --audit TKT-101
 .venv\Scripts\python main.py --reset
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\python main.py --eval
 .venv\Scripts\python -m eval.local_eval
 ```
-`--reset` restores seed data and removes prior sandbox changes. Evaluation uses temporary databases. The limited local evaluation simulates approvals in its harness; interactive runs always ask you.
 
-`python main.py` is still the zero-credit scripted mock for reproducible tests. It is **not a local LLM**. Choose `--local` for real Ollama inference, or `--live` for a configured cloud endpoint.
+| Command | What it does |
+|---|---|
+| `main.py --local` | Uses the local Ollama model. Without `--local` or `--live`, the scripted demo runs. |
+| `main.py --audit TICKET` | Shows a ticket's audit log |
+| `main.py --reset` | Restores the demo data and keeps the audit log |
+| `main.py --local --probe` | Checks the connection to Ollama |
+| `main.py --trace FILE` | Saves a run as JSON. Add it to a command that runs a ticket. |
+| `python -m pytest -q` | Runs the tests |
+| `main.py --eval` | Runs the 35 scripted scenarios in a temporary database |
+| `python -m eval.local_eval` | Runs four scenarios with the local model and automatic test approvals |
 
-### Dashboard testing
-Dashboard tests cover separate approval per write, stale approval rejection, cross-origin request rejection and restoring the demo baseline between runs. A real local browser run reached the refund checkpoint; rejection stopped the task without a write. The dashboard is local-only and adds no dependencies.
+`start.bat` opens a simple terminal menu.
 
-### Verified results (29 November 2026)
-- 42/42 tests passed: all 37 existing tests plus five local transport checks.
-- Offline: 35/35 scenarios; 72.67% step accuracy and tool precision; 3/3 fault recoveries; 7/7 injection cases; no attempt-limit violations.
-- Real Qwen3 8B: 3/4 limited scenarios passed. Refund, injection escalation and timeout recovery passed. Approval rejection stopped safely without writes, but failed the required call order. This small sample is not evidence of general reliability.
-- Teacher key: two non-generation model-list requests (second after correcting screenshot transcription), both HTTP 401 `invalid_api_key`. No cloud completion requests were made. The key was supplied as an image; its original text and intended provider remain unconfirmed.
-- Local connectivity succeeded. Local API charges are $0; hardware/electricity are excluded. Offline dollar figures are illustrative, not actual spending.
+## Settings
 
-See `verification/` for preserved result JSON, and `report.pdf` for the current submission report. Older PDFs under `output/pdf/` are historical documents.
+Copy `.env.example` to `.env` to change these settings. **Never commit `.env`.**
 
----
+| Setting | Default | Purpose |
+|---|---|---|
+| `COMPANY_NAME` | `Example Shop` | Company named in AI notices |
+| `SUPPORT_CONTACT` | `support@example.com` | Human contact given to customers |
+| `OLLAMA_MODEL` | `qwen3:8b` | Local model |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama address. Only addresses on this computer are accepted. |
+| `MAX_OUTPUT_TOKENS` | `500` | Local model response limit (1–1000) |
+| `MAX_STEPS` | 10, or 6 in cloud mode | Maximum model requests per run |
+| `BUDGET_LIMIT_USD` | 0.25, or 0.01 in cloud mode | Estimated cost limit, checked between requests |
+| `BLOOMI_*` | Empty | Cloud service settings |
 
-## 2. Architecture & Core Components
+**Cloud mode sends ticket and customer data to the provider.** Use fictional data only. It is off by default, and local mode never switches to it. The estimated cost limit can be exceeded by one response, so it is not a billing limit.
 
-The Operator is an autonomous agent designed to triage incoming customer support and operations tickets, look up policies, inspect customer history, and execute state-modifying actions safely.
+No cloud model has been tested. The course did not supply a cloud address or model. The API key was provided as an image, and two attempts to list models with the transcribed key returned HTTP 401. No text-generation requests were made ([details](verification/provider-check.json)).
 
-```
-                          ┌───────────────────────────┐
-                          │   ReAct Loop (Plan-Act)   │
-                          └─────────────┬─────────────┘
-                                        │
-           ┌────────────────────────────┼────────────────────────────┐
-           ▼                            ▼                            ▼
-   ┌───────────────┐            ┌───────────────┐            ┌───────────────┐
-   │  Read Tools   │            │  Write Tools  │            │  Human Check  │
-   │ - get_ticket  │            │ - update_stat │            │  Point Gate   │
-   │ - search_kb   │            │ - draft_reply │            │  [y/N prompt] │
-   │ - check_cust  │            │ - exec_action │            └───────┬───────┘
-   └───────┬───────┘            └───────┬───────┘                    │
-           │                            │ (Idempotency Key)          ▼
-           └────────────────────────────┴────────────────────► ┌───────────┐
-                                                               │  Sandbox  │
-                                                               │  SQLite   │
-                                                               └───────────┘
-```
+## Known limitations
 
-1. **Agent Tools (`agent/tools.py`)**:
-   - 6 tools (3 read, 3 write) with strict Pydantic input validation.
-   - Idempotent writes: duplicate requests with the same idempotency key are safely blocked without repeated database side effects.
-   - Clear text error feedback: errors return actionable diagnostic text without stack traces.
-2. **Loop & Stopping Conditions (`agent/loop.py`)**:
-   - The loop rechecks the attempt count and estimated spend each turn. It also stops when it sees a cycle or a final answer:
-     - Hard step limit (`max_steps=10`)
-     - Estimated dollar threshold checked between attempts
-     - Action cycle detector (`max_cycles=2` identical repeating actions)
-     - Done-rule (`Final Answer:`)
-3. **Sandbox Environment (`sandbox/`)**:
-   - Isolated SQLite database storing tickets, customers, knowledge base, and executed actions.
-   - One-command reset script (`python sandbox/reset.py`) restores baseline seed state instantly.
-4. **Human Checkpoint Gatekeeper (`agent/checkpoint.py`)**:
-   - Prominently displays action type, payload, idempotency key, and target ticket.
-   - Halts execution and requires explicit human approval (`[y/N]`) before committing state changes.
-5. **Threat Model & Prompt Injection Defence (`threat_model.md`)**:
-   - Structural isolation of untrusted input using `<UNTRUSTED_CUSTOMER_INPUT>` delimiters.
-   - Tool-level refund limits, registered-recipient checks and approval. The sandbox records email and reset requests in SQLite.
-   - Seven offline injection scenarios verify escalation and absence of committed operational actions.
+- **There is no login.** Approvers type their own names, so the app cannot verify who they are.
+- **The audit log is protected only within the app.** Someone who can edit the database file could change it. The log also contains personal data, and no retention period is set.
+- **The database, logs and downloads are not encrypted.**
+- **AI-written text has a visible notice, but no robust machine-readable mark.**
+- **Saved actions cannot be undone individually.** Reset restores all the demo data.
+- **Prompt-injection protection has had limited testing.** The scripted demo recognises known attack phrases. Each real model was tested on one attack.
+- **Final answers can be wrong.** Compare them with the saved changes shown from the audit log.
 
----
+The [EU AI Act review](ai_act_review.md) lists what must be done before real use.
 
-## 3. Offline Evaluation
-
-```bash
-python main.py --eval
-python -m pytest -q
-```
-
-The benchmark starts each scenario in a fresh test state in a temporary SQLite database. It checks the order of expected calls, ticket identity, forbidden calls, stop status and selected database outcomes. It deliberately triggers invalid arguments, a missing knowledge-base result and a timeout. The JSON report includes tool arguments, observations, latencies, errors, approvals and token estimates.
-
-The course report is in `report.pdf`. Start with `WALKTHROUGH.md` for a guided demo and an explanation of each module.
-
-## 4. Providers and limits
-
-Bloomi is the course project portal; its old task board was not modified. No Bloomi inference endpoint or model was supplied. The supplied key resembles an OpenAI project key; verification used only the documented `https://api.openai.com/v1/models` endpoint and failed authentication.
-
-Local mode uses Ollama's documented `/api/chat` on loopback, with the installed `qwen3:8b`, thinking disabled, 500 output tokens, an 8192-token context and a 120-second request timeout. There are no automatic HTTP retries, no cloud fallback, and at most 10 model requests per task by default. `MAX_STEPS` configures the loop limit; `MAX_OUTPUT_TOKENS` configures local output (1-1000). A transport failure stops the task. A tool error can be corrected by the model within the same step limit.
-
-Cloud mode remains available: copy `.env.example` to `.env` and enter the verified key, HTTPS API base, model and per-million-token pricing. Do not commit `.env`. Run `python main.py --live --probe` before a task. Cloud defaults remain 6 attempts, 500 output tokens, 30 seconds and zero SDK retries. Never invent pricing or identify a model as teacher-approved without evidence.
-
-The estimated USD threshold is checked between requests and can be exceeded by one response; it is not a provider billing cap. Local stopping depends on attempts/cycles because API cost is zero. A final-answer marker means the loop finished; the evaluator separately checks required calls and database outcomes.
-
-References: [OpenAI model listing](https://developers.openai.com/api/reference/resources/models/methods/list), [Ollama chat](https://docs.ollama.com/api/chat).
-
-## 5. Repository Structure
+## Project structure
 
 ```
-ailab/
-├── README.md                   # Setup, run commands, results, contributions
-├── main.py                     # Main CLI entry point
-├── requirements.txt            # Python dependencies
-├── pytest.ini                  # Pytest configuration
-├── errors.md                   # Error taxonomy and failure recovery strategies
-├── threat_model.md             # Threat model for indirect prompt injection
-├── postmortem.md               # Honest engineering analysis of bugs & learnings
-├── .env.example                # Template configuration (no secrets in repo)
-├── agent/
-│   ├── __init__.py
-│   ├── models.py               # Pydantic schemas for tools, steps, trajectories
-│   ├── tools.py                # 6 tools with validation, logging, idempotency
-│   ├── loop.py                 # ReAct Plan-Act loop with stopping conditions
-│   ├── checkpoint.py           # Human-in-the-loop approval gatekeeper
-│   ├── prompts.py              # System prompt and instruction/data isolation
-│   └── llm.py                  # Dual LLM provider (OpenAI API + Mock ReAct)
-├── sandbox/
-│   ├── environment.py          # Isolated SQLite database environment
-│   ├── reset.py                # Database reset script
-│   └── data/                   # Sandbox database directory
-├── eval/
-│   ├── __init__.py
-│   ├── scenarios.py            # 35 test scenarios across 5 cohorts
-│   ├── runner.py               # Trajectory evaluation runner
-│   ├── injection_cases.py      # 7 adversarial prompt injection vectors
-│   └── results/
-│       └── eval_report.json    # Full evaluation report JSON
-└── tests/
-    ├── test_stopping_condition.py  # Proof that agent cannot run forever
-    ├── test_idempotency.py         # Proof that writes do not duplicate
-    ├── test_checkpoint.py          # Human approval gatekeeper tests
-    ├── test_injections.py          # Indirect prompt injection tests
-    └── test_error_recovery.py      # Error taxonomy unit tests
+agent/          Agent loop, models, tools, approvals, refund rules and AI notices
+sandbox/        SQLite database, audit log and demo data
+eval/           35 evaluation scenarios and their scoring
+tests/          91 automated tests (AI Act controls: test_ai_act_controls.py)
+verification/   Saved evaluation results
+docs/           Screenshot
+dashboard.py    Local dashboard server (page: dashboard.html)
+main.py         Command-line app
 ```
 
----
+Files in `output/pdf/` and the PDF scripts in the main folder are from earlier versions. The current documents are `report.pdf` and `ai_act_review.pdf`.
 
-## 6. Contributions
+## Contributions
 
-Evidence from repository history and the team's account:
+This table uses the Git history and the team's account. **Each member should check it before submission.**
 
-| Member | Verified contribution |
-| --- | --- |
-| Rami | Initial code foundation (`3df4778`); demo checkpoint/seed changes (`c4b6413`); report updates (`646dd03`, `8deefea`). The earlier alias uses the same Git email. |
-| Lassaad | Continued implementation: tools, validation, safety, loop, evaluator, tests and documentation (`1f8ac6b`); merged the work (`ad26c81`). |
-| Louay | No attributable Git commits found; non-Git work needs confirmation. |
-| Anis | No attributable Git commits found; non-Git work needs confirmation. |
+| Member | Contribution shown in Git |
+|---|---|
+| Rami | Initial code (`3df4778`), demo approvals and data (`c4b6413`), and report updates (`646dd03`, `8deefea`). The first two use an earlier alias with the same Git email address. |
+| Lassaad | Tools, validation, safety, agent loop, evaluation, tests and documentation (`1f8ac6b`, merged in `ad26c81`), local AI, launchers and results (`23a0587`), and the dashboard (`8eceebd`, `9d40349`) |
+| Anis | Three commits from the `anischelly26` account on the [`ANIS` branch](https://github.com/anischelly26/Operator/tree/ANIS) (`8cb604f`, `e32f10d`, `631791f`). The refund rules in `agent/refunds.py` come from this branch. |
+| Louay | No commits found. Any other contribution needs to be confirmed. |
 
-This final integration was completed with Codex assistance at Lassaad's request: local inference, launcher, prompt contract fixes, transport tests, verification and submission documentation. It does not establish work by Louay or Anis. The team must review and be able to explain the code before submission.
+**AI assistance:** Codex helped with the 29 November version at Lassaad's request. Claude Code helped with the 30 November AI Act review, controls, tests and documents. AI assistance does not count as a team member's work. Each member must review the code and be able to explain it.

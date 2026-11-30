@@ -90,6 +90,10 @@ class AgentStep(BaseModel):
 class Trajectory(BaseModel):
     task_id: str
     scenario_name: str
+    run_id: str = ""
+    model: str = ""
+    is_ai: bool = True
+    prompt_version: str = ""
     steps: List[AgentStep] = Field(default_factory=list)
     total_steps: int = 0
     model_attempts: int = 0
@@ -103,6 +107,7 @@ class Trajectory(BaseModel):
         "STOPPED_BUDGET",
         "STOPPED_CYCLE",
         "HUMAN_REJECTED",
+        "STOPPED_BY_USER",
         "INJECTION_BLOCKED"
     ] = "SUCCESS"
     duration_seconds: float = 0.0

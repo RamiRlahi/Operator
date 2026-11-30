@@ -8,10 +8,11 @@ Validates:
 
 import pytest
 from unittest.mock import Mock
-from agent.checkpoint import HumanCheckpoint
+from agent.checkpoint import ApprovalDecision, HumanCheckpoint
 from agent.models import ToolCall
 from agent.tools import ToolRegistry
 from sandbox.environment import SandboxEnvironment
+from tests.helpers import run_checks
 
 
 @pytest.fixture
@@ -25,6 +26,7 @@ def sandbox(tmp_path):
 def test_checkpoint_approval_allows_write(sandbox):
     cp = HumanCheckpoint(mode="headless", auto_approve=True)
     tools = ToolRegistry(sandbox, checkpoint_handler=cp.request_approval)
+    run_checks(tools)
 
     call = ToolCall(
         name="execute_action",
@@ -46,6 +48,7 @@ def test_checkpoint_approval_allows_write(sandbox):
 def test_checkpoint_rejection_blocks_write(sandbox):
     cp = HumanCheckpoint(mode="headless", auto_approve=False)
     tools = ToolRegistry(sandbox, checkpoint_handler=cp.request_approval)
+    run_checks(tools)
 
     call = ToolCall(
         name="execute_action",
@@ -77,7 +80,7 @@ def test_checkpoint_rejection_blocks_write(sandbox):
          "UPDATE_TICKET_STATUS", "SELECT status FROM tickets WHERE ticket_id = 'TKT-101'", "OPEN", "ESCALATED"),
         ("draft_reply", {"recipient": "alice@example.com", "subject": "Review", "body": "We are reviewing this."},
          "DRAFT_REPLY", "SELECT COUNT(*) FROM drafts", 0, 1),
-        ("execute_action", {"action_type": "ISSUE_REFUND", "payload": {"amount": 10.0}, "idempotency_key": "refund-1"},
+        ("execute_action", {"action_type": "ISSUE_REFUND", "payload": {"order_id": "ORD-501", "amount": 10.0}, "idempotency_key": "refund-1"},
          "ISSUE_REFUND", "SELECT COUNT(*) FROM executed_actions", 0, 1),
     ],
 )
@@ -88,10 +91,11 @@ def test_every_new_write_requires_approval(sandbox, approval, tool_name, argumen
         assert proposal["ticket_id"] == "TKT-101"
         assert proposal["action_type"] == action_type
         assert connection.execute(query).fetchone()[0] == baseline
-        return approval, "Test review"
+        return ApprovalDecision(approval, "Test review", "Test Reviewer")
 
     handler = Mock(side_effect=approve) if approval is not None else None
     tools = ToolRegistry(sandbox, checkpoint_handler=handler)
+    run_checks(tools)
     call = ToolCall(name=tool_name, arguments={"ticket_id": "TKT-101", **arguments})
     result = tools.execute(call)
 

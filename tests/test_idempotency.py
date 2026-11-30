@@ -10,6 +10,7 @@ import pytest
 from agent.models import ExecuteActionArgs, ToolCall, UpdateStatusArgs
 from agent.tools import ToolRegistry
 from sandbox.environment import SandboxEnvironment
+from tests.helpers import approve, run_checks
 
 
 @pytest.fixture
@@ -21,14 +22,15 @@ def sandbox(tmp_path):
 
 
 def test_execute_action_idempotency_prevents_duplicate_refunds(sandbox):
-    tools = ToolRegistry(sandbox, checkpoint_handler=lambda **kwargs: (True, "Approved"))
+    tools = ToolRegistry(sandbox, checkpoint_handler=approve)
+    run_checks(tools)
 
     call = ToolCall(
         name="execute_action",
         arguments={
             "ticket_id": "TKT-101",
             "action_type": "ISSUE_REFUND",
-            "payload": {"amount": 50.0, "reason": "Damaged goods"},
+            "payload": {"order_id": "ORD-501", "amount": 50.0, "reason": "Damaged goods"},
             "idempotency_key": "IDEMP-REFUND-TKT-101-001",
         },
     )
@@ -61,7 +63,8 @@ def test_execute_action_idempotency_prevents_duplicate_refunds(sandbox):
 
 
 def test_update_ticket_status_idempotency(sandbox):
-    tools = ToolRegistry(sandbox, checkpoint_handler=lambda **kwargs: (True, "Approved"))
+    tools = ToolRegistry(sandbox, checkpoint_handler=approve)
+    run_checks(tools)
 
     call = ToolCall(
         name="update_ticket_status",
@@ -88,10 +91,11 @@ def test_partial_refund_write_rolls_back_and_can_be_retried(sandbox):
         CREATE TRIGGER simulate_refund_failure BEFORE UPDATE OF balance ON customers
         BEGIN SELECT RAISE(ABORT, 'simulated failure'); END
     """)
-    tools = ToolRegistry(sandbox, checkpoint_handler=lambda **kwargs: (True, "Approved"))
+    tools = ToolRegistry(sandbox, checkpoint_handler=approve)
+    run_checks(tools)
     call = ToolCall(name="execute_action", arguments={
         "ticket_id": "TKT-101", "action_type": "ISSUE_REFUND",
-        "payload": {"amount": 10.0}, "idempotency_key": "recoverable-refund",
+        "payload": {"order_id": "ORD-501", "amount": 10.0}, "idempotency_key": "recoverable-refund",
     })
     query = "SELECT balance FROM customers WHERE customer_id = 'CUST-001'"
     original_balance = connection.execute(query).fetchone()[0]
