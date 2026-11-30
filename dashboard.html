@@ -1,72 +1,444 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Operator · Dashboard</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Operator · Dashboard</title>
 <style>
-:root{font-family:Segoe UI,system-ui,sans-serif;color:#172c42;background:#f2f5f9;font-size:16px}*{box-sizing:border-box}body{margin:0}header{background:#14283f;color:white;padding:26px 5%;display:flex;justify-content:space-between;align-items:center}h1{margin:0;font-size:25px;letter-spacing:-.7px}header p{color:#aebed0;margin:5px 0 0;font-size:14px}.badge{border:1px solid #496078;border-radius:30px;padding:8px 14px;font-size:14px}main{max-width:1240px;margin:32px auto;padding:0 24px}.intro{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}h2{font-size:24px;margin:0 0 7px}p{line-height:1.5}.muted{color:#5e7185}.grid{display:grid;grid-template-columns:360px 1fr;gap:22px}.card{background:white;border:1px solid #dce3ec;border-radius:14px;padding:24px;margin-bottom:20px;box-shadow:0 3px 12px #15324b04}h3{font-size:17px;margin:0 0 20px}label{display:block;font-size:14px;font-weight:600;margin:18px 0 8px}select,button{font:inherit}select{width:100%;padding:12px;border:1px solid #c9d5e0;border-radius:8px;background:white;color:#172c42}button{border:0;border-radius:8px;padding:12px 18px;background:#1768de;color:white;font-weight:600;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.wide{width:100%;margin-top:22px}.secondary{background:#e8edf4;color:#20374f}.deny{background:#b52d3c}.approval{border:2px solid #d99822;background:#fffaf0}.approval pre{background:#fff3d7}.actions{display:flex;gap:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f7fb;border-radius:8px;padding:14px;font-size:13px;line-height:1.5;max-height:250px;overflow:auto}#ticket-body{white-space:pre-wrap;font-size:14px;max-height:210px;overflow:auto}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0}.stat{background:#f5f8fc;border-radius:9px;padding:15px}.stat strong{display:block;font-size:25px;margin-top:6px}.stat span{font-size:13px;color:#5e7185}.status{font-size:14px;background:#e9f0fa;padding:8px 12px;border-radius:6px;display:inline-block}#message{color:#b52d3c;min-height:20px;font-size:14px}#message.success{color:#15633d}.reset-button{width:100%;margin-top:10px}.empty{padding:38px 15px;text-align:center;color:#5e7185;border:1px dashed #cdd8e3;border-radius:9px}.step{border-top:1px solid #e4eaf1;padding:15px 0}.step:first-child{border-top:0}.step summary{cursor:pointer;font-weight:600;font-size:14px}.step small{color:#5e7185;font-weight:400}.hint{font-size:13px;color:#5e7185}#answer{white-space:pre-wrap;line-height:1.6}footer{font-size:13px;color:#66798c;padding:0 0 24px;text-align:center}[hidden]{display:none!important}@media(max-width:800px){.grid{grid-template-columns:1fr}header{padding:22px}.badge{display:none}main{padding:0 16px}.intro{display:block}.stats{gap:6px}.card{padding:19px}}
-</style></head><body>
-<header><div><h1>The Operator<span style="color:#6ca8ff">.</span></h1><p>Support operations · Human-approved automation</p></div><span class="badge">Local workspace / SQLite sandbox</span></header>
-<main><div class="intro"><div><h2>Operations dashboard</h2><div class="muted">Choose a ticket. Review the plan. Stay in control.</div></div><span class="status" id="connection">Connecting…</span></div>
-<div class="grid"><aside><section class="card"><h3>Start a task</h3><label for="mode">Model mode</label><select id="mode"><option value="local">Real local LLM · Ollama</option><option value="cloud">Cloud API · requires .env</option><option value="mock">Offline demo · scripted mock</option></select><p class="hint" id="mode-note">Runs on this computer. No paid API requests.</p><label for="ticket">Support ticket</label><select id="ticket"></select><button class="wide" id="run" disabled>Run agent</button><button class="secondary reset-button" id="reset" disabled>Reset sandbox</button><p id="message" role="status"></p><p class="hint">Each write needs your approval. Closing this page does not undo an approved action.</p></section><section class="card"><h3 id="ticket-title">Ticket details</h3><span class="status" id="ticket-status">—</span><p id="ticket-body"></p></section></aside>
-<div><section class="card"><h3>Current run</h3><span class="status" id="status">Ready</span><div class="stats"><div class="stat"><span>Model requests</span><strong id="requests">—</strong></div><div class="stat"><span>Tokens</span><strong id="tokens">—</strong></div><div class="stat"><span>Duration</span><strong id="duration">—</strong></div></div><p id="answer">Start a task to see its result here.</p><p class="hint" id="result-note">The agent writes only to the sandbox. No real refund or email is sent.</p><button id="download" class="secondary" hidden>Download run trace</button></section>
-<section id="approval" class="card approval" hidden aria-live="polite"><h3>Approval required</h3><p>Review this exact action before allowing a sandbox write.</p><pre id="payload"></pre><div class="actions"><button id="approve">Approve this action</button><button id="reject" class="deny">Reject and stop</button></div><p class="hint">No response within 5 minutes means rejection.</p></section>
-<section class="card"><h3>Activity</h3><div id="activity"><div class="empty">Tool calls and results will appear here.</div></div></section></div></div>
-<footer>The Operator · CS496 Project 3 · Local dashboard</footer></main>
-<script>
-const sessionToken='__SESSION_TOKEN__';const $=id=>document.getElementById(id);let state=null,lastEvents='',pendingId=null,ticketOptions='',resetting=false,stateRequest=0;
-async function api(path,data){const r=await fetch(path,{method:data?'POST':'GET',headers:{'X-Session-Token':sessionToken,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined});const body=await r.json();if(!r.ok)throw Error(body.error||'Request failed');return body}
-function ticketDetails(){const t=state?.tickets.find(t=>t.ticket_id===$('ticket').value);if(!t)return;$('ticket-title').textContent=t.subject;$('ticket-body').textContent=t.body;$('ticket-status').textContent=t.status}
-function render(s){state=s;const busy=['RUNNING','AWAITING_APPROVAL'].includes(s.status);$('connection').textContent='Connected locally';$('run').disabled=busy||resetting;$('reset').disabled=busy||resetting;$('mode').disabled=busy;$('ticket').disabled=busy;$('run').textContent=busy?'Task in progress…':'Run agent';$('status').textContent=s.status.replaceAll('_',' ');
-const options = JSON.stringify(s.tickets.map(({ticket_id, subject}) => [ticket_id, subject]));
-if (ticketOptions !== options) {
-    const selected = $('ticket').value;
-    $('ticket').replaceChildren(...s.tickets.map(ticket =>
-        new Option(ticket.ticket_id + ' · ' + ticket.subject, ticket.ticket_id)));
-    if (s.tickets.some(ticket => ticket.ticket_id === selected)) $('ticket').value = selected;
-    ticketOptions = options;
+:root { font-family: "Segoe UI", system-ui, sans-serif; font-size: 16px; color: #172c42; background: #f2f5f9; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+p { line-height: 1.5; }
+h1 { margin: 0; font-size: 25px; letter-spacing: -.7px; }
+h2 { margin: 0 0 7px; font-size: 24px; }
+h3 { margin: 0 0 16px; font-size: 17px; }
+h4 { margin: 18px 0 6px; font-size: 14px; }
+
+header { display: flex; justify-content: space-between; align-items: center; padding: 24px 5%; background: #14283f; color: #fff; }
+header p { margin: 5px 0 0; color: #aebed0; font-size: 14px; }
+.badge { border: 1px solid #496078; border-radius: 30px; padding: 8px 14px; font-size: 14px; }
+.notice { display: flex; gap: 12px; align-items: baseline; padding: 14px 5%; background: #fff3d7; border-bottom: 1px solid #e3b75a; color: #4a3508; font-size: 15px; line-height: 1.5; }
+.notice strong { white-space: nowrap; }
+
+main { max-width: 1240px; margin: 28px auto; padding: 0 24px; }
+.intro { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+.grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 22px; }
+.card { margin-bottom: 20px; padding: 24px; background: #fff; border: 1px solid #dce3ec; border-radius: 14px; }
+.muted, .hint { color: #5e7185; }
+.hint { font-size: 13px; }
+.status { display: inline-block; padding: 8px 12px; border-radius: 6px; background: #e9f0fa; font-size: 14px; }
+
+label { display: block; margin: 16px 0 7px; font-size: 14px; font-weight: 600; }
+select, input, button { font: inherit; }
+select, input { width: 100%; padding: 11px; border: 1px solid #b4c3d2; border-radius: 8px; background: #fff; color: #172c42; }
+button { padding: 12px 18px; border: 0; border-radius: 8px; background: #1768de; color: #fff; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+:focus-visible { outline: 3px solid #f0a92b; outline-offset: 2px; }
+.wide { width: 100%; margin-top: 12px; }
+.secondary { background: #e8edf4; color: #20374f; }
+.deny { background: #b52d3c; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.message { min-height: 20px; margin: 10px 0 0; color: #a3202f; font-size: 14px; }
+.message.success { color: #15633d; }
+
+pre { max-height: 250px; margin: 0; padding: 14px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 8px; background: #f4f7fb; font-size: 13px; line-height: 1.5; }
+#ticket-body, #answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+#ticket-body { max-height: 210px; overflow: auto; font-size: 14px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0; }
+.stat { padding: 13px 15px; border-radius: 9px; background: #f5f8fc; }
+.stat span { color: #5e7185; font-size: 13px; }
+.stat strong { display: block; margin-top: 4px; font-size: 22px; }
+.plain { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+
+.approval { border: 2px solid #d99822; background: #fffaf0; }
+.approval pre { background: #fff3d7; }
+.approval-notice { margin: 0 0 14px; padding: 12px 14px; border-left: 4px solid #d99822; background: #fff3d7; font-weight: 600; }
+.facts { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 14px; line-height: 1.5; }
+.facts dt { color: #5e4c21; font-weight: 600; }
+.facts dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+.empty { padding: 26px 15px; border: 1px dashed #cdd8e3; border-radius: 9px; color: #5e7185; text-align: center; }
+.step { padding: 13px 0; border-top: 1px solid #e4eaf1; }
+.step:first-child { border-top: 0; }
+.step summary { cursor: pointer; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.step pre { margin-top: 10px; }
+.tag { display: inline-block; min-width: 118px; margin: 0 8px 0 4px; padding: 2px 8px; border-radius: 5px; background: #e9eef5; color: #20374f; font-size: 12px; text-align: center; }
+.tag.good { background: #dff3e7; color: #125433; }
+.tag.bad { background: #fbe3e5; color: #8a1a27; }
+.tag.wait { background: #fff0cc; color: #634508; }
+footer { padding: 0 0 24px; color: #5e7185; font-size: 13px; text-align: center; }
+
+@media (max-width: 800px) {
+  .grid, .two, .facts { grid-template-columns: minmax(0, 1fr); }
+  .facts dd { margin-bottom: 8px; }
+  .badge { display: none; }
+  .intro, .notice { display: block; }
+  header { padding: 20px; }
+  main { padding: 0 16px; }
+  .card { padding: 18px; }
 }
-ticketDetails();
-const tr=s.trajectory;$('requests').textContent=tr?tr.model_attempts:'—';$('tokens').textContent=tr?(tr.total_tokens_in+tr.total_tokens_out).toLocaleString():'—';$('duration').textContent=tr?tr.duration_seconds.toFixed(1)+'s':'—';$('answer').textContent=tr?(tr.final_answer||tr.error_summary):(s.error|| (busy?'The agent is working. Review any approval request below.':'Start a task to see its result here.'));$('download').hidden=!tr;
-$('result-note').textContent=tr?'Result reflects the recorded run; review the activity before treating a task as resolved.':'No real refund or email is sent. Model metrics appear when the run finishes.';
-$('approval').hidden=!s.pending;if(s.pending){$('payload').textContent=JSON.stringify(s.pending,null,2);if(pendingId!==s.pending.id){$('approve').disabled=false;$('reject').disabled=false}pendingId=s.pending.id}else pendingId=null;
-const encoded=JSON.stringify(s.events);if(lastEvents!==encoded){lastEvents=encoded;$('activity').replaceChildren();if(!s.events.length){const e=document.createElement('div');e.className='empty';e.textContent='Tool calls and results will appear here.';$('activity').append(e)}s.events.forEach((e,i)=>{const d=document.createElement('details');d.className='step';const title=document.createElement('summary');title.textContent=(i+1)+'. '+e.tool+' · '+(e.output===null?'In progress':e.error||'Completed');const pre=document.createElement('pre');pre.textContent=JSON.stringify(e.arguments,null,2)+'\n\n'+(e.output||'Waiting for result…');d.append(title,pre);$('activity').append(d)})}}
-async function refresh() {
-    if (resetting) return;
-    const request = ++stateRequest;
-    try {
-        const snapshot = await api('/api/state');
-        if (request === stateRequest) render(snapshot);
-    } catch (error) {
-        if (request !== stateRequest) return;
-        $('connection').textContent = 'Disconnected';
-        $('message').classList.remove('success');
-        $('message').textContent = 'Dashboard unavailable. Keep the launcher window open.';
-        $('run').disabled = true;
-        $('reset').disabled = true;
-    }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>The Operator</h1><p>AI agent for customer support · A person approves every change</p></div>
+  <span class="badge">Sandbox · Fictional data</span>
+</header>
+<div class="notice" role="note"><strong>AI notice</strong><span id="ai-notice">Loading…</span></div>
+
+<main>
+  <div class="intro">
+    <div><h2>Operations dashboard</h2><div class="muted">Choose a ticket, review each proposed change, then approve or reject it.</div></div>
+    <span class="status" id="connection">Connecting…</span>
+  </div>
+
+  <div class="grid">
+    <aside>
+      <section class="card">
+        <h3>Start a task</h3>
+        <label for="mode">Model mode</label>
+        <select id="mode">
+          <option value="local">Local AI model · Ollama</option>
+          <option value="cloud">Cloud AI model · requires .env</option>
+          <option value="mock">Scripted demo · not AI</option>
+        </select>
+        <p class="hint" id="mode-note"></p>
+        <label for="ticket">Support ticket</label>
+        <select id="ticket"></select>
+        <button class="wide" id="run" disabled>Run agent</button>
+        <button class="wide deny" id="stop" hidden>Stop run</button>
+        <button class="wide secondary" id="reset" disabled>Reset sandbox</button>
+        <p id="message" class="message" role="status"></p>
+        <p class="hint">Reset restores the demo data. It does not delete the audit log.</p>
+      </section>
+      <section class="card">
+        <h3 id="ticket-title">Ticket details</h3>
+        <span class="status" id="ticket-status">—</span>
+        <p id="ticket-body"></p>
+      </section>
+    </aside>
+
+    <div>
+      <section id="approval" class="card approval" hidden aria-live="polite">
+        <h3>Your approval is required</h3>
+        <p class="approval-notice" id="approval-notice"></p>
+        <h4>Information to check</h4>
+        <dl class="facts" id="facts"></dl>
+        <h4>Exact change to approve</h4>
+        <pre id="payload"></pre>
+        <div class="two">
+          <div><label for="approver">Your name (required)</label><input id="approver" maxlength="80" autocomplete="name"></div>
+          <div><label for="reason">Reason (optional)</label><input id="reason" maxlength="300"></div>
+        </div>
+        <div class="actions">
+          <button id="approve">Approve this change</button>
+          <button id="reject" class="deny">Reject and stop</button>
+        </div>
+        <p id="decision-message" class="message" role="alert"></p>
+        <p class="hint">Your name, decision and reason are saved in the audit log. If nobody responds within 5 minutes, the change is rejected.</p>
+      </section>
+
+      <section class="card">
+        <h3>Current run</h3>
+        <span class="status" id="status">Ready</span>
+        <div class="stats">
+          <div class="stat"><span>Model requests</span><strong id="requests">—</strong></div>
+          <div class="stat"><span>Tokens</span><strong id="tokens">—</strong></div>
+          <div class="stat"><span>Duration</span><strong id="duration">—</strong></div>
+        </div>
+        <h4>Saved changes (from the audit log)</h4>
+        <ul class="plain" id="saved"><li>None</li></ul>
+        <h4 id="answer-title">Result</h4>
+        <p id="answer">Start a task to see its result here.</p>
+        <p class="hint">This is a sandbox. No real money or email is sent. Always compare the result with the saved changes.</p>
+        <button id="download" class="secondary" hidden>Download run record</button>
+      </section>
+
+      <section class="card">
+        <h3>Activity</h3>
+        <div id="activity"><div class="empty">Tool calls and results will appear here.</div></div>
+      </section>
+
+      <section class="card">
+        <h3>Audit log for <span id="audit-ticket">this ticket</span></h3>
+        <p class="hint">Newest first. The app cannot edit or delete these entries. Select one to see its details.</p>
+        <div id="audit"><div class="empty">No entries yet.</div></div>
+      </section>
+    </div>
+  </div>
+  <footer>The Operator · CS496 Project 3 · Local dashboard</footer>
+</main>
+
+<script>
+const sessionToken='__SESSION_TOKEN__';
+const $ = id => document.getElementById(id);
+const ACTIVE = ['RUNNING', 'AWAITING_APPROVAL'];
+const STATUS = {
+  READY: 'Ready', RUNNING: 'Running', AWAITING_APPROVAL: 'Waiting for your approval',
+  SUCCESS: 'Finished · check the result', HUMAN_REJECTED: 'Stopped · change not approved',
+  STOPPED_BY_USER: 'Stopped by a person', STOPPED_MAX_STEPS: 'Stopped · step limit reached',
+  STOPPED_BUDGET: 'Stopped · cost limit reached', STOPPED_CYCLE: 'Stopped · repeated action', FAILED: 'Failed',
+};
+const MODE_NOTES = {
+  local: 'The model runs on this computer. Ticket data is not sent to a cloud service.',
+  cloud: 'Ticket and customer data is sent to your provider. Use fictional data only. API charges may apply.',
+  mock: 'Follows fixed rules for testing. This is not an AI model.',
+};
+const TAGS = { APPROVED: 'good', EXECUTED: 'good', REJECTED: 'bad', BLOCKED: 'bad', FAILED: 'bad',
+  TIMED_OUT: 'bad', STOP_REQUESTED: 'bad', PROPOSED: 'wait' };
+
+let state = null, pendingId = null, resetting = false, stateRequest = 0;
+const shown = {};
+const openEntries = new Set();
+
+async function api(path, data) {
+  const headers = { 'X-Session-Token': sessionToken };
+  if (data) headers['Content-Type'] = 'application/json';
+  const response = await fetch(path, { method: data ? 'POST' : 'GET', headers, body: data && JSON.stringify(data) });
+  const body = await response.json();
+  if (!response.ok) throw Error(body.error || 'Request failed');
+  return body;
 }
 
-$('reset').onclick = async () => {
-    if (!window.confirm('Reset all demo tickets, orders, balances, drafts and saved actions?')) return;
-    resetting = true;
-    ++stateRequest;
-    render(state);
-    $('message').classList.remove('success');
-    $('message').textContent = 'Resetting sandbox…';
-    try {
-        const baseline = await api('/api/reset', {confirmed: true});
-        resetting = false;
-        render(baseline);
-        $('message').classList.add('success');
-        $('message').textContent = 'Sandbox reset. Ready for a new demo.';
-    } catch (error) {
-        resetting = false;
-        $('message').textContent = error.message;
-        await refresh();
-    }
+// All ticket and model text is added as plain text, never as HTML.
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function changed(key, value) {
+  const encoded = JSON.stringify(value);
+  if (shown[key] === encoded) return false;
+  shown[key] = encoded;
+  return true;
+}
+function showMessage(text, success = false) {
+  $('message').textContent = text;
+  $('message').classList.toggle('success', success);
+}
+const money = value => '$' + Number(value).toFixed(2);
+
+function renderNotice() {
+  if (!state) return;
+  const mode = $('mode').value;
+  $('ai-notice').textContent = state.notices[mode];
+  $('mode-note').textContent = MODE_NOTES[mode];
+}
+
+function renderTicket() {
+  const ticket = state?.tickets.find(t => t.ticket_id === $('ticket').value);
+  if (!ticket) return;
+  $('ticket-title').textContent = ticket.subject;
+  $('ticket-body').textContent = ticket.body;
+  $('ticket-status').textContent = ticket.status;
+  renderAudit();
+}
+
+function renderFacts(context) {
+  const rows = [];
+  const add = (label, value) => rows.push(el('dt', label), el('dd', value));
+  if (context.ticket) {
+    add('Customer message', context.ticket.subject + '\n' + context.ticket.message);
+    add('Sender', context.ticket.sender + '\nRegistered email: ' + context.ticket.registered_email);
+  }
+  if (context.order) {
+    const o = context.order;
+    add('Order', `${o.order_id} · ${o.item}\nPaid ${money(o.amount)} · ${o.status} · Bought ${(o.purchased_at || 'unknown').slice(0, 10)}`);
+  }
+  if (context.refund) {
+    add('Refund limit', `${money(context.refund.already_refunded)} already refunded\n${money(context.refund.remaining_after)} left after this refund`);
+  }
+  add('Checks by the agent', Object.entries(context.checks).map(([name, done]) => (done ? '✓ ' : '✗ Not done: ') + name).join('\n'));
+  add('Policies read', context.policies.map(p => `${p.id} · ${p.title}\n${p.content}`).join('\n\n') || 'None');
+  add("Agent's reason", context.stated_reason ? context.stated_reason + '\n(This explanation may be wrong.)' : 'None given');
+  $('facts').replaceChildren(...rows);
+}
+
+function renderApproval(pending) {
+  $('approval').hidden = !pending;
+  if (!pending) { pendingId = null; return; }
+  if (pending.id === pendingId) return;
+  pendingId = pending.id;
+  $('approval-notice').textContent = pending.context.notice;
+  renderFacts(pending.context);
+  $('payload').textContent = JSON.stringify({ action: pending.action_type, ticket: pending.ticket_id,
+    details: pending.payload, idempotency_key: pending.idempotency_key }, null, 2);
+  $('reason').value = '';
+  $('decision-message').textContent = '';
+  $('approve').disabled = $('reject').disabled = false;
+}
+
+function renderEvents(events) {
+  if (!changed('events', events)) return;
+  if (!events.length) {
+    $('activity').replaceChildren(el('div', 'Tool calls and results will appear here.', 'empty'));
+    return;
+  }
+  $('activity').replaceChildren(...events.map((event, index) => {
+    const step = el('details', undefined, 'step');
+    const result = event.output === null ? 'In progress' : event.error || 'Completed';
+    step.append(el('summary', `${index + 1}. ${event.tool} · ${result}`),
+      el('pre', JSON.stringify(event.arguments, null, 2) + '\n\n' + (event.output || 'Waiting for result…')));
+    return step;
+  }));
+}
+
+function renderAudit() {
+  const ticket = $('ticket').value;
+  $('audit-ticket').textContent = ticket || 'this ticket';
+  const entries = state.audit.filter(e => e.ticket_id === ticket).reverse();
+  if (!changed('audit', [ticket, entries])) return;
+  if (!entries.length) {
+    $('audit').replaceChildren(el('div', 'No entries yet.', 'empty'));
+    return;
+  }
+  $('audit').replaceChildren(...entries.map(entry => {
+    const row = el('details', undefined, 'step');
+    const summary = el('summary', new Date(entry.created_at).toLocaleString());
+    summary.append(el('span', entry.event_type.replaceAll('_', ' '), 'tag ' + (TAGS[entry.event_type] || '')),
+      [entry.action_type, entry.approver && 'by ' + entry.approver].filter(Boolean).join(' · '));
+    row.open = openEntries.has(entry.event_id);
+    row.ontoggle = () => row.open ? openEntries.add(entry.event_id) : openEntries.delete(entry.event_id);
+    row.append(summary, el('pre', JSON.stringify(entry, null, 2)));
+    return row;
+  }));
+}
+
+function renderResult(s, busy) {
+  const run = s.trajectory;
+  $('requests').textContent = run ? run.model_attempts : '—';
+  $('tokens').textContent = run ? (run.total_tokens_in + run.total_tokens_out).toLocaleString() : '—';
+  $('duration').textContent = run ? run.duration_seconds.toFixed(1) + 's' : '—';
+  $('answer-title').textContent = !run?.final_answer ? 'Result'
+    : run.is_ai ? 'AI-generated summary (may be wrong)' : 'Scripted summary';
+  $('answer').textContent = run ? (run.final_answer || run.error_summary) : s.error
+    || (busy ? 'The agent is working. Approval requests will appear above.' : 'Start a task to see its result here.');
+  $('download').hidden = !run;
+  const saved = run ? s.audit.filter(e => e.run_id === run.run_id && e.event_type === 'EXECUTED') : [];
+  const lines = saved.map(e => `${e.action_type} ${JSON.stringify(e.payload)}, approved by ${e.approver}`);
+  if (!lines.length) lines.push(busy ? 'Shown when the run ends. See the audit log for live updates.' : 'None');
+  if (changed('saved', lines)) $('saved').replaceChildren(...lines.map(line => el('li', line)));
+}
+
+function render(s) {
+  state = s;
+  const busy = ACTIVE.includes(s.status);
+  const options = s.tickets.map(t => [t.ticket_id, t.subject]);
+  if (changed('tickets', options)) {
+    const selected = $('ticket').value;
+    $('ticket').replaceChildren(...options.map(([id, subject]) => new Option(id + ' · ' + subject, id)));
+    if (options.some(([id]) => id === selected)) $('ticket').value = selected;
+  }
+  if (busy) {  // Keep the page correct if it is reloaded during a run.
+    $('mode').value = s.mode;
+    $('ticket').value = s.ticket;
+  }
+  $('connection').textContent = 'Connected locally';
+  $('run').disabled = $('reset').disabled = busy || resetting;
+  $('mode').disabled = $('ticket').disabled = busy;
+  $('run').textContent = busy ? 'Task in progress…' : 'Run agent';
+  $('stop').hidden = !busy;
+  $('stop').disabled = s.stopping;
+  $('stop').textContent = s.stopping ? 'Stopping…' : 'Stop run';
+  $('status').textContent = s.stopping ? 'Stopping before the next step' : STATUS[s.status] || s.status;
+  renderNotice();
+  renderTicket();
+  renderApproval(s.pending);
+  renderResult(s, busy);
+  renderEvents(s.events);
+}
+
+async function refresh() {
+  if (resetting) return;
+  const request = ++stateRequest;
+  try {
+    const snapshot = await api('/api/state');
+    if (request === stateRequest) render(snapshot);
+  } catch (error) {
+    if (request !== stateRequest) return;
+    $('connection').textContent = 'Disconnected';
+    showMessage('Dashboard unavailable. Keep the launcher window open.');
+    $('run').disabled = $('reset').disabled = true;
+  }
+}
+
+$('run').onclick = async () => {
+  showMessage('');
+  $('run').disabled = true;
+  try {
+    await api('/api/run', { ticket: $('ticket').value, mode: $('mode').value });
+  } catch (error) {
+    showMessage(error.message);
+  }
+  await refresh();
 };
-$('run').onclick=async()=>{ $('message').classList.remove('success');$('message').textContent='';$('run').disabled=true;try{await api('/api/run',{ticket:$('ticket').value,mode:$('mode').value});await refresh()}catch(e){$('message').textContent=e.message;$('run').disabled=false}};
-async function decide(approved){$('approve').disabled=true;$('reject').disabled=true;try{await api('/api/decision',{id:pendingId,approved});await refresh()}catch(e){$('message').textContent=e.message;await refresh()}}
-$('approve').onclick=()=>decide(true);$('reject').onclick=()=>decide(false);$('ticket').onchange=ticketDetails;
-$('mode').onchange=()=>{$('mode-note').textContent={local:'Runs on this computer. No paid API requests.',cloud:'Uses your configured provider and API credits. Credentials remain on the server.',mock:'Deterministic test mode. This is not a real LLM.'}[$('mode').value]};
-$('download').onclick=()=>{const blob=new Blob([JSON.stringify({mode:state.mode,trajectory:state.trajectory,approvals:state.approvals},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='operator-'+state.ticket+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-refresh();setInterval(refresh,1000);
-</script></body></html>
+
+$('stop').onclick = async () => {
+  $('stop').disabled = true;
+  try {
+    await api('/api/stop', { name: $('approver').value });
+  } catch (error) {
+    showMessage(error.message);
+  }
+  await refresh();
+};
+
+$('reset').onclick = async () => {
+  if (!window.confirm('Reset all demo tickets, orders, balances, refunds, drafts and saved actions? The audit log will be kept.')) return;
+  resetting = true;
+  ++stateRequest;
+  render(state);
+  showMessage('Resetting sandbox…');
+  try {
+    const baseline = await api('/api/reset', { confirmed: true });
+    resetting = false;
+    render(baseline);
+    showMessage('Sandbox reset. Ready for a new demo.', true);
+  } catch (error) {
+    resetting = false;
+    showMessage(error.message);
+    await refresh();
+  }
+};
+
+async function decide(approved) {
+  const approver = $('approver').value.trim();
+  if (!approver) {
+    $('decision-message').textContent = 'Enter your name before you decide.';
+    $('approver').focus();
+    return;
+  }
+  $('approve').disabled = $('reject').disabled = true;
+  try {
+    await api('/api/decision', { id: pendingId, approved, approver, reason: $('reason').value });
+  } catch (error) {
+    $('decision-message').textContent = error.message;
+    $('approve').disabled = $('reject').disabled = false;
+  }
+  await refresh();
+}
+$('approve').onclick = () => decide(true);
+$('reject').onclick = () => decide(false);
+$('mode').onchange = renderNotice;
+$('ticket').onchange = renderTicket;
+
+$('download').onclick = () => {
+  const run = state.trajectory;
+  const record = { mode: state.mode, trajectory: run, approvals: state.approvals,
+    audit_log: state.audit.filter(e => e.run_id === run.run_id) };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' }));
+  const link = el('a');
+  link.href = url;
+  link.download = `operator-${run.run_id}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

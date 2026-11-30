@@ -16,6 +16,9 @@ PRICE_OUTPUT_1M = 0.60
 
 
 class BaseLLMClient:
+    label = "unknown model"  # Shown to users and saved in the audit log
+    is_ai = True  # False only for the scripted demo
+
     def complete(self, messages: List[Dict[str, str]]) -> Tuple[str, int, int, float]:
         """
         Returns (response_text, tokens_in, tokens_out, cost_usd)
@@ -34,6 +37,7 @@ class OllamaLLMClient(BaseLLMClient):
         if not model or not 1 <= max_tokens <= 1000:
             raise ValueError("A model and output limit between 1 and 1000 are required.")
         self.model, self.base_url, self.max_tokens = model, base_url.rstrip("/"), max_tokens
+        self.label = f"{model}, local"
 
     def complete(self, messages):
         import urllib.request
@@ -57,6 +61,7 @@ class OpenAILLMClient(BaseLLMClient):
         from openai import OpenAI
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.model = model
+        self.label = f"{model}, cloud"
         self.client = OpenAI(api_key=self.api_key, base_url=base_url, max_retries=0, timeout=30.0)
         self.max_tokens = max_tokens
         self.input_rate = input_rate
@@ -82,6 +87,9 @@ class MockDeterministicLLMClient(BaseLLMClient):
     High-fidelity deterministic LLM engine for trajectory testing, offline grading,
     and handling test scenarios including adversarial prompt injections and tool errors.
     """
+
+    label = "scripted demo"
+    is_ai = False
 
     def __init__(self):
         self.step_counter = 0
@@ -289,9 +297,10 @@ class MockDeterministicLLMClient(BaseLLMClient):
                 if amount is None and order:
                     order_id = re.escape(order.group().upper())
                     amount = re.search(rf"^  - Order {order_id}: .*?\(\$(\d+(?:\.\d+)?)\)", history_text, re.MULTILINE)
-                if amount:
+                if amount and order:
                     action_type = "ISSUE_REFUND"
-                    payload = {"amount": float(amount.group(1)), "reason": "Customer requested a refund"}
+                    payload = {"order_id": order.group().upper(), "amount": float(amount.group(1)),
+                               "reason": "Customer requested a refund"}
 
             if action_type:
                 arguments = {"ticket_id": tkt_id, "action_type": action_type, "payload": payload,

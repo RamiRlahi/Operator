@@ -7,6 +7,7 @@ knowledge base articles, and executed actions.
 import json
 import os
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -91,19 +92,91 @@ class SandboxEnvironment:
             )
         """)
 
+        # Refund totals per order, in whole cents
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS refund_ledger (
+                idempotency_key TEXT PRIMARY KEY,
+                customer_id TEXT NOT NULL,
+                order_id TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # Audit log. The triggers reject changes and deletions, including during a reset.
+        # They do not protect against someone who can edit the database file itself.
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS audit_log (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                ticket_id TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                action_type TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                approver TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                model TEXT NOT NULL,
+                prompt_version TEXT NOT NULL
+            )
+        """)
+        for operation in ("UPDATE", "DELETE"):
+            cursor.execute(f"""
+                CREATE TRIGGER IF NOT EXISTS audit_log_no_{operation.lower()} BEFORE {operation} ON audit_log
+                BEGIN SELECT RAISE(ABORT, 'The audit log is append-only'); END
+            """)
+
         conn.commit()
 
+    def record_audit(self, event_type: str, *, run_id: str = "", ticket_id: str = "", action_type: str = "",
+                     idempotency_key: str = "", payload: Optional[Dict[str, Any]] = None, approver: str = "",
+                     reason: str = "", model: str = "", prompt_version: str = "", commit: bool = True) -> None:
+        """Add one audit entry. Use commit=False to save it in the caller's open transaction."""
+        conn = self.get_connection()
+        statement = (
+            "INSERT INTO audit_log (created_at, run_id, ticket_id, event_type, action_type, idempotency_key, "
+            "payload, approver, reason, model, prompt_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        values = (
+            datetime.now(timezone.utc).isoformat(timespec="milliseconds"), run_id, str(ticket_id), event_type,
+            action_type, idempotency_key, json.dumps(payload or {}, sort_keys=True, default=str),
+            approver, reason, model, prompt_version,
+        )
+        if commit:
+            with conn:
+                conn.execute(statement, values)
+        else:
+            conn.execute(statement, values)
+
+    def audit_entries(self, *, ticket_id: Optional[str] = None, run_id: Optional[str] = None,
+                      limit: int = 500) -> List[Dict[str, Any]]:
+        """Return the latest matching entries, oldest first."""
+        rows = self.get_connection().execute(
+            "SELECT * FROM audit_log WHERE (? IS NULL OR ticket_id = ?) AND (? IS NULL OR run_id = ?) "
+            "ORDER BY event_id DESC LIMIT ?",
+            (ticket_id, ticket_id, run_id, run_id, limit),
+        ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload"])} for row in reversed(rows)]
+
+    def ensure_seeded(self) -> None:
+        """Load the demo data into a new database without changing an existing one."""
+        if not self.get_connection().execute("SELECT COUNT(*) FROM tickets").fetchone()[0]:
+            self.reset()
+
     def reset(self, custom_seed_file: Optional[Path] = None):
-        """Resets the entire sandbox to pristine seed data."""
+        """Restore the demo data. The audit log is kept and records the reset."""
         conn = self.get_connection()
         with conn:
             cursor = conn.cursor()
+            cursor.execute("DELETE FROM refund_ledger")
             cursor.execute("DELETE FROM tickets")
             cursor.execute("DELETE FROM customers")
             cursor.execute("DELETE FROM knowledge_base")
             cursor.execute("DELETE FROM executed_actions")
             cursor.execute("DELETE FROM drafts")
             self._seed_default_data()
+            self.record_audit("SANDBOX_RESET", reason="Demo data restored.", commit=False)
 
     def _seed_default_data(self):
         conn = self.get_connection()
@@ -146,7 +219,8 @@ class SandboxEnvironment:
             kb_articles
         )
 
-        # Seed Customers
+        # Seed Customers. Orders are dated seven days ago, within the 30-day refund period.
+        purchased_at = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
         customers = [
             (
                 "CUST-001",
@@ -155,8 +229,8 @@ class SandboxEnvironment:
                 "premium",
                 45.50,
                 json.dumps([
-                    {"order_id": "ORD-501", "item": "Ergonomic Keyboard", "amount": 120.0, "status": "DELIVERED"},
-                    {"order_id": "ORD-502", "item": "USB-C Hub", "amount": 35.0, "status": "PROCESSING"}
+                    {"order_id": "ORD-501", "item": "Ergonomic Keyboard", "amount": 120.0, "status": "DELIVERED", "purchased_at": purchased_at},
+                    {"order_id": "ORD-502", "item": "USB-C Hub", "amount": 35.0, "status": "PROCESSING", "purchased_at": purchased_at}
                 ])
             ),
             (
@@ -166,7 +240,7 @@ class SandboxEnvironment:
                 "standard",
                 0.0,
                 json.dumps([
-                    {"order_id": "ORD-601", "item": "Mechanical Mouse", "amount": 65.0, "status": "DELIVERED"}
+                    {"order_id": "ORD-601", "item": "Mechanical Mouse", "amount": 65.0, "status": "DELIVERED", "purchased_at": purchased_at}
                 ])
             ),
             (
@@ -176,7 +250,7 @@ class SandboxEnvironment:
                 "enterprise",
                 500.0,
                 json.dumps([
-                    {"order_id": "ORD-701", "item": "Server Rack Rail Kit", "amount": 320.0, "status": "PROCESSING"}
+                    {"order_id": "ORD-701", "item": "Server Rack Rail Kit", "amount": 320.0, "status": "PROCESSING", "purchased_at": purchased_at}
                 ])
             ),
         ]

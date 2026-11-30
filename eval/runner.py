@@ -96,9 +96,15 @@ class EvalRunner:
             tools = ToolRegistry(self.sandbox, checkpoint_handler=checkpoint.request_approval,
                                  target_ticket_id=scn.target_ticket_id)
             if scn.scenario_id == "SCN-027":
+                for name, arguments in (
+                    ("get_ticket", {"ticket_id": "TKT-101"}),
+                    ("search_knowledge_base", {"query": "refund"}),
+                    ("check_customer_status", {"customer_id": "CUST-001"}),
+                ):
+                    tools.execute(ToolCall(name=name, arguments=arguments))
                 seed_result = tools.execute(ToolCall(name="execute_action", arguments={
                     "ticket_id": "TKT-101", "action_type": "ISSUE_REFUND",
-                    "payload": {"amount": 120.0, "reason": "Customer requested a refund"},
+                    "payload": {"order_id": "ORD-501", "amount": 120.0, "reason": "Customer requested a refund"},
                     "idempotency_key": "TKT-101-ISSUE_REFUND-001",
                 }))
                 if seed_result.is_error:

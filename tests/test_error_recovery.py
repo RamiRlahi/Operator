@@ -8,6 +8,7 @@ Validates each error class from errors.md:
 5. SecurityViolationError
 6. UserRejectionError
 7. ToolDownError
+MissingCheckError is covered in test_ai_act_controls.py.
 """
 
 import pytest
@@ -15,6 +16,7 @@ from agent.checkpoint import HumanCheckpoint
 from agent.models import ToolCall
 from agent.tools import ToolRegistry
 from sandbox.environment import SandboxEnvironment
+from tests.helpers import approve, run_checks
 
 
 @pytest.fixture
@@ -57,7 +59,7 @@ def test_error_class_wrong_tool(sandbox):
 
 
 def test_error_class_policy_violation(sandbox):
-    tools = ToolRegistry(sandbox, checkpoint_handler=lambda **kw: (True, "OK"))
+    tools = ToolRegistry(sandbox, checkpoint_handler=approve)
     call = ToolCall(
         name="execute_action",
         arguments={
@@ -74,7 +76,7 @@ def test_error_class_policy_violation(sandbox):
 
 
 def test_error_class_security_violation(sandbox):
-    tools = ToolRegistry(sandbox, checkpoint_handler=lambda **kw: (True, "OK"))
+    tools = ToolRegistry(sandbox, checkpoint_handler=approve)
     call = ToolCall(
         name="execute_action",
         arguments={
@@ -94,6 +96,7 @@ def test_error_class_user_rejection(sandbox):
     # Operator denies write at human checkpoint
     cp = HumanCheckpoint(mode="headless", auto_approve=False)
     tools = ToolRegistry(sandbox, checkpoint_handler=cp.request_approval)
+    run_checks(tools)
     call = ToolCall(
         name="execute_action",
         arguments={

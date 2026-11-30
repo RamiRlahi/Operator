@@ -31,7 +31,8 @@ def main():
     print(f"  - {tickets_count} tickets")
     print(f"  - {cust_count} customers")
     print(f"  - {kb_count} knowledge base articles")
-    print(f"  - 0 executed actions (pristine state)")
+    print("  - 0 executed actions")
+    print("  - The audit log was kept")
     env.close()
 
 

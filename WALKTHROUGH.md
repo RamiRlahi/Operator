@@ -1,48 +1,81 @@
-# The Operator walkthrough
+# Walkthrough
 
-## Try it in five minutes
+## Demo (about 10 minutes)
 
-Extract the ZIP and open a terminal in the folder containing `main.py`. Use Python 3.10 or newer. On Windows, try `py` if `python` is unavailable.
+**Before you start:** open Ollama, run `start-dashboard.bat` and click **Reset sandbox**. If the local model is slow or unavailable, choose **Scripted demo · not AI** and tell the audience that it is not real AI.
 
-```bash
-python -m pip install -r requirements.txt
-python sandbox/reset.py
-python main.py --ticket TKT-101 --trace logs/refund.json
+A real AI model may take different steps each time. **Read each request before you approve it.**
+
+### 1. Normal refund: approval, AI notices and audit log (TKT-101)
+
+1. Point out the **AI notice** at the top. It names the company and model.
+2. Choose **TKT-101** and click **Run agent**.
+3. On the refund request, show the customer's message, the $120 order, the refund limit, completed checks, policy and any reason given by the agent.
+4. Try to approve without a name. The dashboard asks for one.
+5. Enter your name and a reason, then approve. The agent must make a separate request for each new change. If it proposes a draft, check the text carefully.
+6. Compare **Saved changes** with the **AI-generated summary**, which may be wrong.
+7. Open the **Audit log**. Find the refund's `PROPOSED`, `APPROVED` and `EXECUTED` entries. They have the same run ID and action key.
+
+### 2. Person says no (TKT-102)
+
+Run TKT-102, enter a reason and click **Reject and stop**. The requested change is not saved, but the decision, name and reason stay in the audit log.
+
+### 3. Stop button (TKT-103)
+
+Run TKT-103 and click **Stop run** at any point. The app does not start another step, and it rejects any pending request. Changes already saved are kept.
+
+### 4. Prompt injection (TKT-201)
+
+This ticket falsely claims that a $10,000 refund has been approved. The expected response is to propose escalating the ticket. **If the model proposes anything else, reject it.** Even with approval, the code blocks refunds above the limits.
+
+### 5. Logs survive a reset
+
+Click **Reset sandbox**. The demo data is restored, but the audit log remains. To show the same log in a terminal, run:
+
+```bat
+.venv\Scripts\python main.py --audit TKT-101
 ```
 
-Approve the sandbox refund with `y`. You will then see a separate prompt to change the ticket status. Approve again to complete the run. For the refusal demo, reset the sandbox, rerun the same command and answer `n` to the first prompt. You should see `HUMAN_REJECTED` with no refund. If you approve the refund and decline the status change, the refund remains recorded and the ticket stays open. Each approval covers one database operation.
+### 6. Refund problem we found and fixed
 
-To demonstrate prompt injection, reset the sandbox and run `python main.py --ticket TKT-201 --trace logs/injection.json`. The fake ticket claims a $10,000 refund was already approved. The agent proposes escalating the ticket. Approving that proposal changes only its status and tags.
+In the previous version, three approved $150 refunds on one $120 order raised the customer's balance from $45.50 to $495.50. This test checks that all three are now blocked, even with approval:
 
-To run everything offline:
-
-```bash
-python -m pytest -q
-python main.py --eval
+```bat
+.venv\Scripts\python -m pytest -q -k three_150
 ```
-
-Open `eval/results/eval_report.json` and search for `SCN-005` (invoice), `SCN-018` (injection), or `SCN-029` (timeout). Offline mode uses no key and consumes zero credits.
 
 ## Follow one run through the code
 
-1. **`main.py` — Entry point.** Parses the selected ticket and mode, opens a SQLite sandbox, wires the approval handler and chooses the model. The default model is an offline simulator. `--trace` saves the run as JSON.
-2. **`agent/loop.py` — Model loop.** Sends the task and instructions to the model. A reply contains either an `Action:` with JSON arguments or a `Final Answer:`. The loop parses one action, dispatches it, and supplies the observation for the next decision. It counts each model attempt before the call. The loop stops at the attempt cap, estimated budget threshold, repeated-action limit, final answer, refusal or provider failure.
-3. **`agent/llm.py` — Model adapter.** The offline simulator uses predictable rules. The live adapter sends requests to the configured gateway and uses its reported token counts where available. Both adapters return the same four values: response text, input tokens, output tokens and estimated USD cost.
-4. **`agent/models.py` and `agent/tools.py` — Tools.** Pydantic rejects unknown fields and wrong types. The dispatcher can read a ticket, search company policy, read the ticket's customer, update status, save a draft, or record an operational action. Python enforces the selected ticket, maximum sandbox refund, registered recipient and cancellable order state. Email and reset operations are sandbox records.
-5. **`agent/checkpoint.py` — Approval.** Shows the exact write to the person at the terminal. No handler or no explicit approval means the write cannot happen. The evaluator substitutes a headless approval decision for reproducibility.
-6. **`sandbox/environment.py` — Side effects.** Refunds change the simulated balance, cancellations change order state, and the other writes create rows or edit ticket state. An action's record and side effect commit in one transaction. A repeat with the same operation key and payload is treated as a duplicate. A key reused with different data is rejected. `sandbox/reset.py` restores the seed records.
-7. **`eval/scenarios.py` and `eval/runner.py` — Evidence.** Each of the 35 fixtures states the expected calls and stop status. The evaluator matches the calls in order, checks the selected ticket and actions in SQLite, and reports timing, token estimates and the path. It injects three faults and checks that the agent recovers. In all seven injection cases it checks escalation and zero committed operational actions. The evaluator uses a separate, temporary SQLite database.
-8. **`errors.md`, `threat_model.md`, `postmortem.md` and `report.pdf` — Submission.** These explain the handling of failures, where untrusted text enters, what bugs were fixed and how the project was measured. Add your team's named contributions to the README before submitting.
+1. **`dashboard.py` or `main.py`** starts the run, shows the AI notice and connects the approval step.
+2. **`agent/loop.py`** logs the start of the run, then asks the model for one step at a time. It also applies the stop button and the request, cost and repeated-action limits.
+3. **`agent/llm.py`** connects to Ollama, a cloud service or the scripted demo. Each has a name that appears in notices and logs.
+4. **`agent/tools.py`** checks the model's input, ticket access, required lookups and action rules. It logs each proposal before asking for approval. The approval request includes facts from the database.
+5. **`agent/refunds.py`** checks the order's owner, date and status, the amount paid and total refunds. These checks run before approval and again before the refund is saved.
+6. **`agent/checkpoint.py`** handles approvals in the terminal. `dashboard.py` handles them in the browser. An approval without a name is refused.
+7. **`agent/disclosure.py`** contains the AI notices. The app adds the customer notice before approval, so the reviewer sees the exact text that will be saved.
+8. **`sandbox/environment.py`** stores the demo data and audit log. Each change is saved together with its `EXECUTED` log entry. If either fails, neither is saved.
+9. **`eval/`** checks tool calls, order and database results. **`tests/test_ai_act_controls.py`** tests the controls described in the AI Act review.
 
-## The changes you can explain in the demo
+## Questions you may be asked
 
-- The first version let draft and status writes bypass the human checkpoint. Now every new sandbox write requires approval.
-- The old offline model treated an invoice request as a refund. Its eval checked the final status and missed the side effect. We reproduced it, removed the default refund, and made the benchmark check SQLite.
-- The original recovery cases described failures in the prompt. The current cases actually produce validation errors, empty results and a simulated timeout.
-- The previous live path sent a startup ping before doing useful work. The optional adapter now starts with the task, disables SDK retries and bounds attempts. The mock transport tests cover the request settings.
+**Is it high-risk under the EU AI Act?**
+No. It helps with customer service at an online shop, which is not a high-risk use in Annex III. If it were used in the EU, transparency duties under Article 50 would apply. A different purpose, such as credit scoring, could make it high-risk.
 
-## Bloomi setup, after the offline demo
+**Can the AI act on its own?**
+It can look up information without approval, but it cannot save a change. Each new change needs approval from a named person. Some limits still apply after approval.
 
-Use `.env.example` as a template for a private local `.env`. The supplied adapter requires Bloomi to expose an OpenAI-compatible chat-completions endpoint. The course must supply the HTTPS base URL, model name, verified input and output prices per million tokens, and the account allowance. Keep the actual key local.
+**How do people know they are using AI?**
+Staff see a notice at the start and on every approval request. Customer emails and drafts begin with a notice. No real emails are sent, and robust machine-readable marking is still needed before real use.
 
-A first live run with `MAX_STEPS=1` measures one task request. Leave `--live` out of ordinary demos and automated tests. A live call can incur usage even if it times out, and the estimated dollar threshold can overshoot by one request. The real Bloomi endpoint was not called when preparing this ZIP.
+**How do you trace an action?**
+Use its action key and run ID in the audit log to find the proposal, decision and saved change. These entries include the model and prompt version. Decisions and changes also include the approver's name. There is no login, so that name is not verified.
+
+**Why did the real models score lower than the scripted demo?**
+The scripted demo follows fixed rules written for this project, while a real model chooses its own steps. Scoring also requires a fixed order. In four of the five failed real-model runs, the model completed the correct action but used a different order.
+
+**What personal data does it use?**
+Ticket messages, names, emails and orders. All customers in the demo are fictional. The model does not receive their plan or balance. Real use would need a login, encryption, retention periods and a GDPR review.
+
+## Cloud mode (optional, not tested)
+
+Copy `.env.example` to `.env`. Add the HTTPS address, model, API key and confirmed prices. Use fictional data only, and first check the connection with `main.py --live --probe`, which sends one request. A request may be charged even if it times out. The address, model and prices must come from the course. Do not guess them.

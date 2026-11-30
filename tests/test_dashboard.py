@@ -50,11 +50,11 @@ def test_dashboard_denial_and_stale_approval(tmp_path):
     with pytest.raises(ValueError, match='Finish the current task'):
         app.reset()
     with pytest.raises(ValueError):
-        app.decide('stale', True)
-    app.decide(pending['id'], False)
+        app.decide('stale', True, 'Sam')
+    app.decide(pending['id'], False, 'Sam')
     wait_for(app, 'HUMAN_REJECTED')
     with pytest.raises(ValueError):
-        app.decide(pending['id'], True)
+        app.decide(pending['id'], True, 'Sam')
     env = SandboxEnvironment(db)
     assert env.get_connection().execute('SELECT COUNT(*) FROM executed_actions').fetchone()[0] == 0
     env.close()
@@ -64,7 +64,7 @@ def test_dashboard_each_write_needs_separate_approval(tmp_path):
     app = Dashboard(tmp_path / 'sandbox.db')
     app.start('TKT-101', 'mock')
     first = wait_for(app, 'AWAITING_APPROVAL')['pending']['id']
-    app.decide(first, True)
+    app.decide(first, True, 'Sam')
     end = time.monotonic() + 10
     while time.monotonic() < end:
         s = app.snapshot()
@@ -73,8 +73,8 @@ def test_dashboard_each_write_needs_separate_approval(tmp_path):
         time.sleep(.01)
     assert s['pending']['id'] != first
     with pytest.raises(ValueError):
-        app.decide(first, True)
-    app.decide(s['pending']['id'], True)
+        app.decide(first, True, 'Sam')
+    app.decide(s['pending']['id'], True, 'Sam')
     s = wait_for(app, 'SUCCESS')
     assert len(s['approvals']) == 2
     assert s['trajectory']['model_attempts'] == 6
@@ -101,7 +101,7 @@ def test_dashboard_reset_restores_order_ticket_and_run(tmp_path):
     app.start('TKT-103', 'mock')
     first_approval = wait_for(app, 'AWAITING_APPROVAL')['pending']
     assert first_approval['action_type'] == 'CANCEL_ORDER'
-    app.decide(first_approval['id'], True)
+    app.decide(first_approval['id'], True, 'Sam')
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         second_approval = app.snapshot()['pending']
@@ -110,7 +110,7 @@ def test_dashboard_reset_restores_order_ticket_and_run(tmp_path):
         time.sleep(.01)
     else:
         pytest.fail('Ticket status approval did not appear.')
-    app.decide(second_approval['id'], True)
+    app.decide(second_approval['id'], True, 'Sam')
     wait_for(app, 'SUCCESS')
 
     def order_status():
