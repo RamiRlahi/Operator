@@ -55,7 +55,7 @@ def _diagnose_local() -> dict[str, Any]:
         return _report("local", [{
             "name": "Local model settings",
             "status": "error",
-            "message": "Check OLLAMA_MODEL, OLLAMA_BASE_URL, and MAX_OUTPUT_TOKENS (1-1000).",
+            "message": "Check OLLAMA_MODEL, OLLAMA_BASE_URL, MAX_OUTPUT_TOKENS (1-1000), and OLLAMA_NUM_GPU (-1 or 0+).",
         }])
 
     request = Request(client.base_url + "/api/tags")

@@ -33,6 +33,7 @@ def set_local_configuration(monkeypatch, model="qwen3:8b", base_url="http://127.
     monkeypatch.setenv("OLLAMA_MODEL", model)
     monkeypatch.setenv("OLLAMA_BASE_URL", base_url)
     monkeypatch.setenv("MAX_OUTPUT_TOKENS", "500")
+    monkeypatch.delenv("OLLAMA_NUM_GPU", raising=False)
 
 
 def test_local_diagnostics_verify_server_and_configured_model(monkeypatch):
@@ -81,6 +82,19 @@ def test_local_diagnostics_reject_invalid_settings_before_network(monkeypatch):
 
     assert report["status"] == "needs_attention"
     assert report["checks"][0]["name"] == "Local model settings"
+    opener.assert_not_called()
+
+
+def test_local_diagnostics_explain_invalid_gpu_override(monkeypatch):
+    set_local_configuration(monkeypatch)
+    monkeypatch.setenv("OLLAMA_NUM_GPU", "cpu")
+    opener = Mock()
+    monkeypatch.setattr("agent.diagnostics.build_opener", opener)
+
+    report = diagnose_mode("local")
+
+    assert report["status"] == "needs_attention"
+    assert "OLLAMA_NUM_GPU" in report["checks"][0]["message"]
     opener.assert_not_called()
 
 

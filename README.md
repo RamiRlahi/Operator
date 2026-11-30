@@ -158,6 +158,7 @@ Copy `.env.example` to `.env` to change these settings. **Never commit `.env`.**
 | `SUPPORT_CONTACT` | `support@example.com` | Human contact given to customers |
 | `OLLAMA_MODEL` | `qwen3:8b` | Local model |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama address. Only addresses on this computer are accepted. |
+| `OLLAMA_NUM_GPU` | Unset (automatic) | Set to `0` to force CPU inference if the GPU runtime fails. |
 | `MAX_OUTPUT_TOKENS` | `500` | Local model response limit (1–1000) |
 | `MAX_STEPS` | 10, or 6 in cloud mode | Maximum model requests per run |
 | `BUDGET_LIMIT_USD` | 0.25, or 0.01 in cloud mode | Estimated cost limit, checked between requests |

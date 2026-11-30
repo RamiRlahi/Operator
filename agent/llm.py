@@ -37,13 +37,23 @@ class OllamaLLMClient(BaseLLMClient):
         if not model or not 1 <= max_tokens <= 1000:
             raise ValueError("A model and output limit between 1 and 1000 are required.")
         self.model, self.base_url, self.max_tokens = model, base_url.rstrip("/"), max_tokens
+        configured_num_gpu = os.getenv("OLLAMA_NUM_GPU", "").strip()
+        try:
+            num_gpu = int(configured_num_gpu) if configured_num_gpu else -1
+        except ValueError:
+            raise ValueError("OLLAMA_NUM_GPU must be -1 (automatic) or a non-negative integer.")
+        if num_gpu < -1:
+            raise ValueError("OLLAMA_NUM_GPU must be -1 (automatic) or a non-negative integer.")
+        self.num_gpu = num_gpu if num_gpu >= 0 else None
         self.label = f"{model}, local"
 
     def complete(self, messages):
         import urllib.request
+        options = {"temperature": 0, "num_predict": self.max_tokens, "num_ctx": 8192}
+        if self.num_gpu is not None:
+            options["num_gpu"] = self.num_gpu
         body = json.dumps({"model": self.model, "messages": messages, "stream": False,
-                           "think": False, "options": {"temperature": 0, "num_predict": self.max_tokens,
-                                                        "num_ctx": 8192}}).encode()
+                           "think": False, "options": options}).encode()
         request = urllib.request.Request(self.base_url + "/api/chat", data=body,
                                          headers={"Content-Type": "application/json"})
         # Do not use a system HTTP proxy for local ticket data.
