@@ -124,7 +124,12 @@ class Dashboard:
         except (Exception, SystemExit) as exc:
             with self.lock:
                 # Never return raw provider errors or credentials to the browser.
-                self.state.update(status='FAILED', error=f'{type(exc).__name__}: check local model or .env configuration.', pending=None)
+                guidance = {
+                    'local': 'Check that Ollama is running and the configured model is installed.',
+                    'cloud': 'Check the cloud provider configuration in .env.',
+                    'mock': 'Check the local dashboard configuration.',
+                }[mode]
+                self.state.update(status='FAILED', error=f'{type(exc).__name__}: {guidance}', pending=None)
         finally:
             if env:
                 env.close()
