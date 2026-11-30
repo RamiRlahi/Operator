@@ -95,6 +95,28 @@ def test_dashboard_blocks_cross_origin_and_unauthenticated_requests(tmp_path):
         server.server_close()
 
 
+def test_dashboard_model_diagnostics_endpoint(tmp_path):
+    server = make_server(0, Dashboard(tmp_path / 'sandbox.db'))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}'
+    try:
+        with urllib.request.urlopen(base, timeout=5) as response:
+            html = response.read().decode()
+        assert 'Check model setup' in html
+        token = re.search(r"const sessionToken='([^']+)'", html).group(1)
+        request = urllib.request.Request(
+            base + '/api/diagnose',
+            data=json.dumps({'mode': 'mock'}).encode(),
+            headers={'Content-Type': 'application/json', 'X-Session-Token': token})
+        with urllib.request.urlopen(request, timeout=5) as response:
+            report = json.load(response)
+        assert report['mode'] == 'mock'
+        assert report['status'] == 'ready'
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_dashboard_reset_restores_order_ticket_and_run(tmp_path):
     db = tmp_path / 'sandbox.db'
     app = Dashboard(db)

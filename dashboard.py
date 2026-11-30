@@ -12,11 +12,12 @@ import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from main import create_llm
 from agent.checkpoint import ApprovalDecision
 from agent.disclosure import run_notice
+from agent.diagnostics import diagnose_mode
 from agent.loop import AgentLoop
 from agent.tools import ToolRegistry
+from main import create_llm
 from sandbox.environment import SandboxEnvironment
 
 ROOT = Path(__file__).resolve().parent
@@ -245,6 +246,8 @@ def make_server(port=8765, dashboard=None):
                 data = json.loads(self.rfile.read(length))
                 if self.path == '/api/run':
                     app.start(data['ticket'], data['mode'])
+                elif self.path == '/api/diagnose':
+                    return self.respond(200, diagnose_mode(data['mode']))
                 elif self.path == '/api/decision':
                     app.decide(data['id'], data['approved'], data.get('approver'), data.get('reason'))
                 elif self.path == '/api/stop':

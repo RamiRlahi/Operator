@@ -16,13 +16,13 @@ import math
 import os
 import re
 from pathlib import Path
-from urllib.parse import urlparse
 
 import dotenv
 dotenv.load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from agent.checkpoint import HumanCheckpoint
 from agent.disclosure import run_notice
+from agent.diagnostics import diagnose_mode, load_cloud_configuration
 from agent.llm import MockDeterministicLLMClient, OpenAILLMClient, OllamaLLMClient
 from agent.loop import AgentLoop
 from agent.tools import ToolRegistry
@@ -32,23 +32,14 @@ from sandbox.environment import SandboxEnvironment
 
 def create_llm(use_live_api=False, use_local=False):
     if use_live_api:
-        api_key = os.getenv("BLOOMI_API_KEY", "").strip()
-        base_url = os.getenv("BLOOMI_BASE_URL", "").strip()
-        model = os.getenv("BLOOMI_MODEL", "").strip()
-        if not all((api_key, base_url, model)) or api_key.startswith("your_"):
-            raise SystemExit("--live requires BLOOMI_API_KEY, BLOOMI_BASE_URL and BLOOMI_MODEL in your local .env.")
-        if urlparse(base_url).scheme != "https" or not urlparse(base_url).hostname:
-            raise SystemExit("BLOOMI_BASE_URL must be an HTTPS API base URL.")
         try:
-            input_rate = float(os.environ["BLOOMI_INPUT_USD_PER_MILLION"])
-            output_rate = float(os.environ["BLOOMI_OUTPUT_USD_PER_MILLION"])
-            if not all(math.isfinite(rate) and rate >= 0 for rate in (input_rate, output_rate)):
-                raise ValueError
-        except (KeyError, ValueError):
-            raise SystemExit("Set the verified Bloomi input and output USD rates per million tokens before running live.")
-        llm = OpenAILLMClient(api_key=api_key, base_url=base_url, model=model,
-                             input_rate=input_rate, output_rate=output_rate)
-        print(f"[LLM] Using live API with model {model}.")
+            config = load_cloud_configuration()
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        llm = OpenAILLMClient(api_key=config["api_key"], base_url=config["base_url"],
+                              model=config["model"], input_rate=config["input_rate"],
+                              output_rate=config["output_rate"])
+        print(f"[LLM] Using live API with model {config['model']}.")
         print("[Privacy] Ticket and customer data is sent to this provider. Use fictional data only.")
     elif use_local:
         llm = OllamaLLMClient(model=os.getenv("OLLAMA_MODEL", "qwen3:8b"),
@@ -86,6 +77,15 @@ def show_audit(ticket_id: str):
     for entry in entries:
         print_entry(entry)
     return 0
+
+
+def run_diagnostics(mode: str) -> int:
+    report = diagnose_mode(mode)
+    print(f"Diagnostics for {mode} mode: {report['status'].replace('_', ' ')}")
+    for check in report["checks"]:
+        label = {"ok": "OK", "error": "ACTION NEEDED", "info": "INFO"}[check["status"]]
+        print(f"[{label}] {check['name']}: {check['message']}")
+    return 0 if report["status"] == "ready" else 1
 
 
 def run_interactive(ticket_id: str, use_live_api: bool = False, trace_path: Path | None = None,
@@ -160,10 +160,17 @@ def main():
     mode.add_argument("--audit", metavar="TICKET", help="Show the audit log for a ticket")
     parser.add_argument("--approver", default="", help="Your name for the audit log (you are asked if this is missing)")
     parser.add_argument("--probe", action="store_true", help="One connectivity request; no tools or writes")
+    parser.add_argument("--diagnose", nargs="?", const="local", choices=("local", "cloud", "mock"),
+                        metavar="MODE", help="Check provider setup without a completion request (default: local)")
     parser.add_argument("--trace", type=Path, help="Save the interactive run's trajectory as JSON")
     args = parser.parse_args()
     if args.probe and not (args.live or args.local):
         parser.error("--probe requires --live or --local")
+
+    if args.diagnose is not None:
+        if args.eval or args.reset or args.live or args.local or args.audit or args.probe or args.trace:
+            parser.error("--diagnose cannot be combined with --eval, --reset, --live, --local, --audit, --probe or --trace")
+        return run_diagnostics(args.diagnose)
 
     if args.reset:
         env = SandboxEnvironment()

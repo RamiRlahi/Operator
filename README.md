@@ -121,13 +121,19 @@ Full results are in [`verification/`](verification/):
 Run these from the project folder after `setup.bat`:
 
 ```bat
+.venv\Scripts\python main.py --diagnose
+.venv\Scripts\python main.py --diagnose cloud
+.venv\Scripts\python main.py --diagnose mock
 .venv\Scripts\python main.py --local --ticket TKT-101 --approver "Your name"
 .venv\Scripts\python main.py --audit TKT-101
+.venv\Scripts\python main.py --local --probe
+.venv\Scripts\python main.py --local --ticket TKT-101 --trace logs/demo.json
 .venv\Scripts\python main.py --reset
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\python main.py --eval
 .venv\Scripts\python -m eval.local_eval
 ```
+The diagnostics command defaults to local Ollama and checks that the server and configured model are available. Cloud diagnostics validate local configuration only and do not contact the provider; `--live --probe` sends one request to test connectivity. The dashboard's **Check model setup** button runs the same checks for the selected mode.
 
 | Command | What it does |
 |---|---|

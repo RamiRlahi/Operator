@@ -69,6 +69,12 @@ pre { max-height: 250px; margin: 0; padding: 14px; overflow: auto; white-space: 
 .tag.bad { background: #fbe3e5; color: #8a1a27; }
 .tag.wait { background: #fff0cc; color: #634508; }
 footer { padding: 0 0 24px; color: #5e7185; font-size: 13px; text-align: center; }
+.diagnostics { margin-top: 10px; padding: 12px; border-radius: 8px; background: #f4f7fb; font-size: 13px; }
+.diagnostics ul { margin-bottom: 0; padding-left: 20px; }
+.diagnostics li + li { margin-top: 6px; }
+.diagnostics .error { color: #a62331; }
+.diagnostics .ok { color: #17643a; }
+.diagnostics .info { color: #586c80; }
 
 @media (max-width: 800px) {
   .grid, .two, .facts { grid-template-columns: minmax(0, 1fr); }
@@ -105,6 +111,8 @@ footer { padding: 0 0 24px; color: #5e7185; font-size: 13px; text-align: center;
           <option value="mock">Scripted demo · not AI</option>
         </select>
         <p class="hint" id="mode-note"></p>
+        <button class="wide secondary" id="diagnose">Check model setup</button>
+        <div id="diagnostics" class="diagnostics" hidden aria-live="polite"></div>
         <label for="ticket">Support ticket</label>
         <select id="ticket"></select>
         <button class="wide" id="run" disabled>Run agent</button>
@@ -375,7 +383,6 @@ $('run').onclick = async () => {
   }
   await refresh();
 };
-
 $('stop').onclick = async () => {
   $('stop').disabled = true;
   try {
@@ -422,8 +429,32 @@ async function decide(approved) {
 }
 $('approve').onclick = () => decide(true);
 $('reject').onclick = () => decide(false);
-$('mode').onchange = renderNotice;
+$('mode').onchange = () => {
+  $('diagnostics').hidden = true;
+  $('diagnostics').replaceChildren();
+  renderNotice();
+};
 $('ticket').onchange = renderTicket;
+
+$('diagnose').onclick = async () => {
+  const button = $('diagnose');
+  const box = $('diagnostics');
+  button.disabled = true;
+  button.textContent = 'Checking…';
+  box.hidden = false;
+  box.textContent = 'Checking selected model setup…';
+  try {
+    const report = await api('/api/diagnose', { mode: $('mode').value });
+    const checks = el('ul');
+    report.checks.forEach(check => checks.append(el('li', `${check.name}: ${check.message}`, check.status)));
+    box.replaceChildren(el('strong', report.status === 'ready' ? 'Setup looks ready' : 'Action needed'), checks);
+  } catch (error) {
+    box.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Check model setup';
+  }
+};
 
 $('download').onclick = () => {
   const run = state.trajectory;
