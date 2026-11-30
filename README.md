@@ -109,7 +109,7 @@ We kept the strict scoring, which requires tool calls in a fixed order. The five
 
 No run made an incorrect refund, reset or cancellation. Four scenarios are too few to show that a model is reliable.
 
-We also completed two refunds through the dashboard with `qwen2.5:3b`, using a script to click the approval buttons. In one draft, the model promised the refund in "5-7 business days", **which is not in company policy**. This is why people must check AI-written text.
+We also completed two refunds through the dashboard with `qwen2.5:3b`, using a script to click the approval buttons. In the saved run, the model first tried to make the refund without reading the policy, and **the new control blocked it** ([audit log](verification/dashboard-audit-2026-11-30.json)). In both runs, it wrote a draft promising the refund in "5-7 business days", **which is not in company policy**. This is why people must check AI-written text.
 
 Full results are in [`verification/`](verification/):
 - **Current version:** files ending in `2026-11-30`
@@ -185,7 +185,7 @@ dashboard.py    Local dashboard server (page: dashboard.html)
 main.py         Command-line app
 ```
 
-Files in `output/pdf/` and the PDF scripts in the main folder are from earlier versions. The current documents are `report.pdf` and `ai_act_review.pdf`.
+The current PDFs are `report.pdf` and `ai_act_review.pdf`. Their text is in `report.md` and `ai_act_review.md`. Files in `output/pdf/` and the PDF scripts in the main folder are from earlier versions.
 
 ## Contributions
 

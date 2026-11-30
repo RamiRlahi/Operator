@@ -31,7 +31,7 @@ A new transport test initially used Mock for a context manager; replacing it wit
 
 ## EU AI Act review, 30 November 2026
 
-**The refund limit did not protect an order.** The $150 limit applied to each action. By changing the action key, we approved three $150 refunds on one $120 order. The customer's balance rose from $45.50 to $495.50. Approval did not prevent this because the reviewer could not see the order price or earlier refunds. Refunds now have a total limit for each order. The limit is checked before and after approval, and reviewers can see it. The rules come from the `ANIS` branch.
+**The refund limit did not protect an order.** The $150 limit applied to each action. By changing the action key, we approved three $150 refunds on one $120 order. The customer's balance rose from $45.50 to $495.50. Approval did not prevent this because the reviewer could not see the order price or earlier refunds. Refunds now have a total limit for each order. The limit is checked before and after approval, and reviewers can see it. The rules come from the `ANIS` branch of `anischelly26/Operator`.
 
 **A passing test hid missing checks.** In SCN-029, Qwen3 8B said it would check the policy, then proposed a password reset without checking the policy or customer record. The scenario passed because it did not require those lookups. The code now requires them, and so does the scenario. We learned that an important rule must be enforced in code and checked by a test. A prompt is not enough.
 
@@ -41,6 +41,6 @@ A new transport test initially used Mock for a context manager; replacing it wit
 
 **Customer text could look like a tool error.** If a customer's message contained `Error:`, reading the ticket was treated as a failure. The code now checks only the start of a tool's result.
 
-**We kept the strict scoring.** With the current code, `qwen2.5:3b` passed 1 of 4 scenarios and `qwen3.5:4b` passed 2 of 4. Four of the five failures completed the correct action after all required checks, but made two lookups in a different order. We did not change the scoring after seeing these results. During a dashboard check, `qwen2.5:3b` also wrote a delivery time for a refund that is not in company policy. Approved text still needs careful checking.
+**We kept the strict scoring.** With the current code, `qwen2.5:3b` passed 1 of 4 scenarios and `qwen3.5:4b` passed 2 of 4. Four of the five failures completed the correct action after all required checks, but made two lookups in a different order. We did not change the scoring after seeing these results. In both dashboard checks, `qwen2.5:3b` also promised the refund in "5-7 business days", which is not in company policy. In the saved check, it first tried to make the refund without reading the policy, and the new control blocked it. Approved text still needs careful checking.
 
 **Still open:** login, verified approver names, encryption, retention periods, robust machine-readable marking, a process for correcting individual actions, and more testing with real models.

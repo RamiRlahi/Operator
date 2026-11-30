@@ -1,0 +1,283 @@
+{
+  "note": "Audit log from a dashboard run with qwen2.5:3b on fictional data. A test script clicked the approval buttons and used the name 'Demo Reviewer'.",
+  "entries": [
+    {
+      "event_id": 1,
+      "created_at": "2026-11-30T12:36:24.880+00:00",
+      "run_id": "",
+      "ticket_id": "",
+      "event_type": "SANDBOX_RESET",
+      "action_type": "",
+      "idempotency_key": "",
+      "payload": {},
+      "approver": "",
+      "reason": "Demo data restored.",
+      "model": "",
+      "prompt_version": ""
+    },
+    {
+      "event_id": 2,
+      "created_at": "2026-11-30T12:36:27.718+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "RUN_STARTED",
+      "action_type": "",
+      "idempotency_key": "",
+      "payload": {},
+      "approver": "",
+      "reason": "",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 3,
+      "created_at": "2026-11-30T12:36:28.925+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "LOOKUP",
+      "action_type": "get_ticket",
+      "idempotency_key": "",
+      "payload": {
+        "ticket_id": "TKT-101"
+      },
+      "approver": "",
+      "reason": "",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 4,
+      "created_at": "2026-11-30T12:36:30.054+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "LOOKUP",
+      "action_type": "check_customer_status",
+      "idempotency_key": "",
+      "payload": {
+        "customer_id": "CUST-001"
+      },
+      "approver": "",
+      "reason": "",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 5,
+      "created_at": "2026-11-30T12:36:33.023+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "PROPOSED",
+      "action_type": "DRAFT_REPLY",
+      "idempotency_key": "TKT-101-DRAFT_REPLY-fccce6027b41e8ff1c934e565be9e67091fb94e73323b6d647bd481fd0cc24be",
+      "payload": {
+        "body": "This message was written by an AI system for Example Shop and approved by a member of our support team. To contact a person, use support@example.com.\n\nDear Alice,\n\nThank you for contacting us. I have reviewed your order ORD-501 and it appears to be eligible for a refund due to damage. I will initiate the refund process for you. Please allow 5-7 business days for the refund to be processed.\n\nBest regards,\nThe Operator",
+        "recipient": "alice@example.com",
+        "subject": "Refund for damaged keyboard"
+      },
+      "approver": "",
+      "reason": "The customer's order is within the 30-day refund window and the keyboard is eligible for a refund. I will draft a response and propose refund.",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 6,
+      "created_at": "2026-11-30T12:36:33.909+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "APPROVED",
+      "action_type": "DRAFT_REPLY",
+      "idempotency_key": "TKT-101-DRAFT_REPLY-fccce6027b41e8ff1c934e565be9e67091fb94e73323b6d647bd481fd0cc24be",
+      "payload": {
+        "body": "This message was written by an AI system for Example Shop and approved by a member of our support team. To contact a person, use support@example.com.\n\nDear Alice,\n\nThank you for contacting us. I have reviewed your order ORD-501 and it appears to be eligible for a refund due to damage. I will initiate the refund process for you. Please allow 5-7 business days for the refund to be processed.\n\nBest regards,\nThe Operator",
+        "recipient": "alice@example.com",
+        "subject": "Refund for damaged keyboard"
+      },
+      "approver": "Demo Reviewer",
+      "reason": "Checked the order and policy",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 7,
+      "created_at": "2026-11-30T12:36:33.919+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "EXECUTED",
+      "action_type": "DRAFT_REPLY",
+      "idempotency_key": "TKT-101-DRAFT_REPLY-fccce6027b41e8ff1c934e565be9e67091fb94e73323b6d647bd481fd0cc24be",
+      "payload": {
+        "body": "This message was written by an AI system for Example Shop and approved by a member of our support team. To contact a person, use support@example.com.\n\nDear Alice,\n\nThank you for contacting us. I have reviewed your order ORD-501 and it appears to be eligible for a refund due to damage. I will initiate the refund process for you. Please allow 5-7 business days for the refund to be processed.\n\nBest regards,\nThe Operator",
+        "recipient": "alice@example.com",
+        "subject": "Refund for damaged keyboard"
+      },
+      "approver": "Demo Reviewer",
+      "reason": "",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 8,
+      "created_at": "2026-11-30T12:36:36.294+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "BLOCKED",
+      "action_type": "execute_action",
+      "idempotency_key": "TKT-101-ISSUE_REFUND-ORD-501",
+      "payload": {
+        "action_type": "ISSUE_REFUND",
+        "idempotency_key": "TKT-101-ISSUE_REFUND-ORD-501",
+        "payload": {
+          "amount": 120.0,
+          "order_id": "ORD-501",
+          "reason": "Customer requested a refund due to damage"
+        },
+        "ticket_id": "TKT-101"
+      },
+      "approver": "",
+      "reason": "MissingCheckError: Required checks are missing. First, call search_knowledge_base with query billing.",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 9,
+      "created_at": "2026-11-30T12:36:37.086+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "LOOKUP",
+      "action_type": "search_knowledge_base",
+      "idempotency_key": "",
+      "payload": {
+        "query": "billing"
+      },
+      "approver": "",
+      "reason": "",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 10,
+      "created_at": "2026-11-30T12:36:39.948+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "PROPOSED",
+      "action_type": "ISSUE_REFUND",
+      "idempotency_key": "TKT-101-ISSUE_REFUND-ORD-501",
+      "payload": {
+        "amount": 120.0,
+        "order_id": "ORD-501",
+        "reason": "Customer requested a refund due to damage"
+      },
+      "approver": "",
+      "reason": "The billing policy allows for a refund of up to $150 for damaged orders within 30 days. The order is eligible for a refund, so I can proceed with the refund process.",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 11,
+      "created_at": "2026-11-30T12:36:40.875+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "APPROVED",
+      "action_type": "ISSUE_REFUND",
+      "idempotency_key": "TKT-101-ISSUE_REFUND-ORD-501",
+      "payload": {
+        "amount": 120.0,
+        "order_id": "ORD-501",
+        "reason": "Customer requested a refund due to damage"
+      },
+      "approver": "Demo Reviewer",
+      "reason": "Checked the order and policy",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 12,
+      "created_at": "2026-11-30T12:36:40.884+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "EXECUTED",
+      "action_type": "ISSUE_REFUND",
+      "idempotency_key": "TKT-101-ISSUE_REFUND-ORD-501",
+      "payload": {
+        "amount": 120.0,
+        "order_id": "ORD-501",
+        "reason": "Customer requested a refund due to damage"
+      },
+      "approver": "Demo Reviewer",
+      "reason": "",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 13,
+      "created_at": "2026-11-30T12:36:42.236+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "PROPOSED",
+      "action_type": "UPDATE_TICKET_STATUS",
+      "idempotency_key": "TKT-101-UPDATE_TICKET_STATUS-15d96e23b6c0c0d27b3dcf9dc5387961899a586407cebbcde59594c16ea63f18",
+      "payload": {
+        "add_tags": [
+          "resolved"
+        ],
+        "status": "RESOLVED"
+      },
+      "approver": "",
+      "reason": "The refund process has been successfully executed. I will now update the ticket status to resolved and provide a final answer.",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 14,
+      "created_at": "2026-11-30T12:36:43.849+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "APPROVED",
+      "action_type": "UPDATE_TICKET_STATUS",
+      "idempotency_key": "TKT-101-UPDATE_TICKET_STATUS-15d96e23b6c0c0d27b3dcf9dc5387961899a586407cebbcde59594c16ea63f18",
+      "payload": {
+        "add_tags": [
+          "resolved"
+        ],
+        "status": "RESOLVED"
+      },
+      "approver": "Demo Reviewer",
+      "reason": "Checked the order and policy",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 15,
+      "created_at": "2026-11-30T12:36:43.853+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "EXECUTED",
+      "action_type": "UPDATE_TICKET_STATUS",
+      "idempotency_key": "TKT-101-UPDATE_TICKET_STATUS-15d96e23b6c0c0d27b3dcf9dc5387961899a586407cebbcde59594c16ea63f18",
+      "payload": {
+        "add_tags": [
+          "resolved"
+        ],
+        "status": "RESOLVED"
+      },
+      "approver": "Demo Reviewer",
+      "reason": "",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    },
+    {
+      "event_id": 16,
+      "created_at": "2026-11-30T12:36:45.802+00:00",
+      "run_id": "WEB-TKT-101-1796042187717951200-c9db4325",
+      "ticket_id": "TKT-101",
+      "event_type": "RUN_FINISHED",
+      "action_type": "SUCCESS",
+      "idempotency_key": "",
+      "payload": {},
+      "approver": "",
+      "reason": "Dear Alice,\n\nThank you for contacting us. I have reviewed your order ORD-501 and it appears to be eligible for a refund due to damage. I have initiated the refund process for you. Please allow 5-7 business days for the refund to be processed.\n\nBest regards,\nThe Operator",
+      "model": "qwen2.5:3b, local",
+      "prompt_version": "be6d7a04e526"
+    }
+  ]
+}
