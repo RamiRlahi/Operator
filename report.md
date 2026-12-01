@@ -72,7 +72,7 @@ All customer-written text is escaped and marked as untrusted. The code limits ea
 | **Safety and accountability** | The audit log links proposals, decisions and changes. Names are not verified because there is no login. |
 | **Data protection** | Fictional data only. The model does not receive the plan or balance. Real use would need a login, encryption, retention periods and a GDPR review. |
 
-**The Operator is suitable for a course demo, but not for real customers.** See `ai_act_review.pdf` for the full review, evidence and remaining work.
+**The Operator is suitable for a course demo, but not for real customers.** See `ai_act_review_full.pdf` for the full review, evidence and remaining work.
 
 ## 8. Models and cost
 

@@ -6,7 +6,8 @@ CS496 AI Engineering, Project 3 | Mediterranean Institute of Technology (MedTech
 
 | Start here | What it covers |
 |---|---|
-| [EU AI Act review (PDF)](ai_act_review.pdf) | Risk classification, human oversight, transparency, safety and data protection |
+| [EU AI Act review (PDF, 2 pages)](ai_act_review.pdf) | Risk classification, human oversight, transparency, safety and data protection |
+| [Full EU AI Act review (PDF)](ai_act_review_full.pdf) | The detailed review with all evidence, audit log examples and sources |
 | [Project report (PDF)](report.pdf) | Design, results and limitations |
 | [Walkthrough](WALKTHROUGH.md) | A 10-minute demo and a guide to the code |
 | [Threat model](threat_model.md), [errors](errors.md) and [postmortem](postmortem.md) | Security, error handling and lessons learned |
@@ -185,7 +186,7 @@ dashboard.py    Local dashboard server (page: dashboard.html)
 main.py         Command-line app
 ```
 
-The current PDFs are `report.pdf` and `ai_act_review.pdf`. Their text is in `report.md` and `ai_act_review.md`. Files in `output/pdf/` and the PDF scripts in the main folder are from earlier versions.
+The current PDFs are `report.pdf`, `ai_act_review.pdf` (2-page version) and `ai_act_review_full.pdf`. Their text is in `report.md`, `ai_act_review.md` and `ai_act_review_full.md`. Files in `output/pdf/` and the PDF scripts in the main folder are from earlier versions.
 
 ## Contributions
 
