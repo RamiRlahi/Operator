@@ -19,6 +19,27 @@ def wait_for(app, status):
     raise AssertionError(app.snapshot())
 
 
+@pytest.mark.parametrize(('mode', 'guidance'), [
+    ('local', 'Check that Ollama is running'),
+    ('cloud', 'Check the cloud provider configuration in .env'),
+    ('mock', 'Check the local dashboard configuration'),
+])
+def test_dashboard_failure_guidance_matches_mode_without_exposing_error(
+        tmp_path, monkeypatch, mode, guidance):
+    import dashboard
+
+    def fail_to_create_llm(**kwargs):
+        raise RuntimeError('sensitive provider details')
+
+    monkeypatch.setattr(dashboard, 'create_llm', fail_to_create_llm)
+    app = Dashboard(tmp_path / 'sandbox.db')
+    app.start('TKT-101', mode)
+
+    result = wait_for(app, 'FAILED')
+    assert guidance in result['error']
+    assert 'sensitive provider details' not in result['error']
+
+
 def test_dashboard_denial_and_stale_approval(tmp_path):
     db = tmp_path / 'sandbox.db'
     app = Dashboard(db)
